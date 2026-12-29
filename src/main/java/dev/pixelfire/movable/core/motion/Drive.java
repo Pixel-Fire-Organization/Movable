@@ -11,7 +11,7 @@ public enum Drive {
     boolean blockedBy(Terrain.Kind kind, boolean lowestLevel) {
         return switch (kind) {
             case OPEN, LOW -> false;
-            case SOLID, UNKNOWN, LAVA -> true;
+            case SOLID, UNKNOWN, LAVA, EDGE, CRAFT -> true;
             case WATER -> switch (this) {
                 case WATER, SUBMARINE -> false;
                 case LAND, PLANE, RAIL -> !lowestLevel;

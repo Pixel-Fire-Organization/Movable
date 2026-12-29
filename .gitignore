@@ -1,8 +1,8 @@
 .gradle/
 build/
 run/
+.servers/
 .idea/
 *.iml
 node_modules/
-tools/testbot/node_modules
 tools/testbot/plugins/

@@ -1,0 +1,82 @@
+# Tests on real servers are in nightly.yml. They run on a schedule and do not hold up a release.
+name: Build
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run per branch at a time: a release takes its number from the tags of the one before it.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Tags decide the version.
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Choose the version
+        id: version
+        env:
+          CHANNEL: ${{ github.event_name == 'push' && github.ref_name || 'ci' }}
+        run: |
+          version=$(tools/next-version.sh "$CHANNEL" "$GITHUB_RUN_NUMBER")
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+      - run: ./gradlew build -Pversion="$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin
+          path: build/libs/*.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: unit-test-report
+          path: build/reports/tests
+
+  release:
+    name: Release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: build/libs
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tools/release-notes.sh "$VERSION" > notes.md
+          kind=--latest
+          if [ "$GITHUB_REF_NAME" = dev ]; then
+            kind=--prerelease
+          fi
+          gh release create "v$VERSION" "build/libs/Movable-$VERSION.jar" \
+            --title "Movable $VERSION" --notes-file notes.md --target "$GITHUB_SHA" "$kind"

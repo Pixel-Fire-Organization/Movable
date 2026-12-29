@@ -1,21 +1,20 @@
 # Performance
 
-Measured by the self-test's `bench` mode ([TESTING.md](TESTING.md)) on Paper 26.3 build 278 in a 4-core cloud
+Measured by the performance suite ([TESTING.md](TESTING.md)), which also fails when a limit is passed, on Paper 26.3 build 278 in a 4-core cloud
 container with 1.5 GB of heap. A tick has 50 ms. Your numbers will differ; the proportions should not.
 
 Box-shaped wool airships, flying continuously, nobody watching:
 
 | Craft | Blocks | Drawn | Launch | Worst plugin tick | Plugin, flying straight | Plugin, turning | Whole server, idle | Whole server, straight | Whole server, turning |
 |---|---|---|---|---|---|---|---|---|---|
-| 3x3x7 | 64 | 59 | 13 ticks | 58.7 ms | 0.221 ms | 0.266 ms | 1.50 ms | 2.12 ms | 2.11 ms |
-| 7x5x15 | 526 | 331 | 33 ticks | 3.6 ms | 0.128 ms | 0.306 ms | 1.50 ms | 2.20 ms | 2.33 ms |
-| 11x9x31 | 3070 | 1243 | 31 ticks | 4.3 ms | 0.082 ms | 0.585 ms | 1.50 ms | 3.47 ms | 3.83 ms |
-| 15x13x41 | 4921 | 1879 | 26 ticks | 6.1 ms | 0.114 ms | 0.895 ms | 1.50 ms | 4.65 ms | 5.64 ms |
+| 3x3x7 | 64 | 59 | 12 ticks | 35.1 ms | 0.192 ms | 0.223 ms | 1.43 ms | 1.90 ms | 1.88 ms |
+| 7x5x15 | 526 | 331 | 27 ticks | 3.2 ms | 0.101 ms | 0.248 ms | 1.43 ms | 1.95 ms | 1.99 ms |
+| 15x13x41 | 4921 | 1879 | 38 ticks | 4.3 ms | 0.078 ms | 0.784 ms | 1.43 ms | 3.56 ms | 3.99 ms |
 
 - **Drawn** is the number of blocks visible from outside. It decides the cost, not the total.
 - **Plugin** columns are this plugin's own time per tick. **Whole server** columns include what the server
-  spends on the display entities, about 1.5 to 2 microseconds each per tick. That is the larger part.
-- The first launch after a start has one slow tick (59 ms here) while Java loads code. Without the warm-up
+  spends on the display entities, about 1 to 2 microseconds each per tick. That is the larger part.
+- The first launch after a start has one slow tick (35 to 60 ms here) while Java loads code. Without the warm-up
   at start-up it was about 330 ms.
 - An active craft that stands still costs the plugin almost nothing, but the server still ticks its display
   entities. Only docked crafts are free, which is why unpiloted ones dock themselves.

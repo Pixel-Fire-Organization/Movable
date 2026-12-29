@@ -139,7 +139,8 @@ final class Dock implements Job {
         return y >= craft.world.getMinHeight() && y < craft.world.getMaxHeight()
             && craft.world.isChunkLoaded(x >> 4, z >> 4)
             && Blocks.replaceable(craft.world.getBlockAt(x, y, z))
-            && !manager.lockedByOther(craft, craft.world, x, y, z);
+            && !manager.lockedByOther(craft, craft.world, x, y, z)
+            && !manager.occupiedByOther(craft, x + 0.5, y + 0.5, z + 0.5);
     }
 
     private boolean askProtection(long deadline) {
