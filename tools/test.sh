@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs one test suite against real Paper servers, downloading whatever it needs. See docs/TESTING.md.
 # Usage: tools/test.sh <integration|e2e|performance> [paper version]
+# Builds the plugin, unless MOVABLE_JAR names one that is already built, such as a release.
 set -euo pipefail
 
 usage() {
@@ -60,13 +61,16 @@ download_client() {
     (cd "$bot" && npm ci --no-audit --no-fund --silent)
 }
 
+# Older builds stay in the folder, and two versions of a plugin would clash.
+newest() {
+    ls -t "$root"/build/libs/"$1"-[0-9]*.jar | head -1
+}
+
 new_server() {
-    local dir=$run/$1 port=$2 name part
+    local dir=$run/$1 port=$2 part
     mkdir -p "$dir/plugins/Movable"
-    for name in Movable MovableSelfTest; do
-        # Only the newest build: two versions of a plugin would clash.
-        cp "$(ls -t "$root"/build/libs/$name-[0-9]*.jar | head -1)" "$dir/plugins/$name.jar"
-    done
+    cp "$plugin" "$dir/plugins/Movable.jar"
+    cp "$(newest MovableSelfTest)" "$dir/plugins/MovableSelfTest.jar"
     for part in cache libraries versions; do
         ln -s "$server/$part" "$dir/$part"
     done
@@ -136,7 +140,14 @@ judge() {
 }
 
 cd "$root"
-"$root/gradlew" --quiet assemble
+if [ -n "${MOVABLE_JAR:-}" ]; then
+    plugin=$(realpath "$MOVABLE_JAR")
+    ./gradlew --quiet selftestJar
+else
+    ./gradlew --quiet assemble
+    plugin=$(newest Movable)
+fi
+echo "Testing $(basename "$plugin")"
 download_server
 rm -rf "$run"
 mkdir -p "$run"

@@ -2,7 +2,7 @@ name: Nightly tests
 
 on:
   schedule:
-    # Every night, UTC. GitHub runs schedules from the default branch only, so the branches are listed below.
+    # Every night, UTC, for main and dev. GitHub runs schedules from the default branch only.
     - cron: '23 1 * * *'
   workflow_dispatch:
 
@@ -13,21 +13,41 @@ concurrency:
   group: nightly-${{ github.event_name }}-${{ github.ref }}
 
 jobs:
+  # Once for all jobs, so that a release published meanwhile does not split them.
+  targets:
+    name: Choose what to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.choose.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCHES: ${{ github.event_name == 'schedule' && 'main dev' || github.ref_name }}
+        run: |
+          read -ra branches <<< "$BRANCHES"
+          targets=$(tools/test-targets.sh "${branches[@]}")
+          echo "targets=$targets" | tee -a "$GITHUB_OUTPUT"
+
   test:
-    name: ${{ matrix.suite }} of ${{ matrix.branch }} on Paper ${{ matrix.paper }}
+    name: ${{ matrix.suite }} of ${{ matrix.target.release || matrix.target.branch }} on Paper ${{ matrix.paper }}
+    needs: targets
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # One failure must not hide the others.
       fail-fast: false
       matrix:
-        branch: ${{ fromJSON(github.event_name == 'schedule' && '["main", "dev"]' || format('["{0}"]', github.ref_name)) }}
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
         paper: ['26.3', '26.4.1']
         suite: [integration, e2e, performance]
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.branch }}
+          ref: ${{ matrix.target.ref }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -36,7 +56,16 @@ jobs:
         with:
           node-version: 24
       - uses: gradle/actions/setup-gradle@v6
-      - run: tools/test.sh "${{ matrix.suite }}" "${{ matrix.paper }}"
+      - name: Download the release
+        if: matrix.target.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.target.release }}
+        run: |
+          gh release download "$RELEASE" --pattern 'Movable-*.jar' --dir released
+          echo "MOVABLE_JAR=released/Movable-${RELEASE#v}.jar" >> "$GITHUB_ENV"
+      - name: Test
+        run: tools/test.sh "${{ matrix.suite }}" "${{ matrix.paper }}"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -45,7 +74,7 @@ jobs:
 
   report:
     name: Report
-    needs: test
+    needs: [targets, test]
     # Nobody watches a nightly run, so a failure becomes an issue.
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
