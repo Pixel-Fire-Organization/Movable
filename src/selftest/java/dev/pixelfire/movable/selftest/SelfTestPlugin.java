@@ -49,8 +49,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Drives real crafts on a real server and stops it with the result. The system property
- * {@code movable.selftest} picks what to run: {@code land}, {@code water}, {@code air}, {@code bench}, {@code player} (needs tools/testbot), {@code crash} (halts the server
- * with a craft in the air) or {@code recover} (run after {@code crash}).
+ * {@code movable.selftest} picks what to run: {@code integration}, {@code e2e} (needs tools/testbot),
+ * {@code performance}, {@code crash} (halts the server with a craft in the air) or {@code recover} (run
+ * after {@code crash}). tools/test.sh runs them and judges the log.
  */
 public final class SelfTestPlugin extends JavaPlugin implements Listener {
     private static final Controls GO = new Controls(true, false, false, false, false, false);
@@ -76,6 +77,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         if (mode.isEmpty()) {
             return;
         }
+        getLogger().info("SELFTEST starting " + mode);
         movable = getPlugin(MovablePlugin.class);
         crafts = movable.manager();
         getServer().getPluginManager().registerEvents(this, this);
@@ -122,34 +124,51 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
                 }
                 return w;
             });
-            if (!mode.equals("bench") && !mode.equals("player")) {
+            if (!mode.equals("performance") && !mode.equals("e2e")) {
                 // No need to wait for real time when nothing is being measured.
                 sync(() -> Bukkit.getServerTickManager().requestGameToSprint(1_000_000));
             }
             switch (mode) {
-                case "land" -> car();
-                case "water" -> {
-                    boat();
-                    submarine();
-                    train();
+                case "integration" -> {
+                    scenario("land", this::car);
+                    scenario("water", this::boat);
+                    scenario("under water", this::submarine);
+                    scenario("rails", this::train);
+                    scenario("refusals and helicopter", this::refusals);
+                    scenario("no room to dock", this::rebuildAndStow);
+                    scenario("plane", this::plane);
                 }
-                case "air" -> {
-                    refusals();
-                    rebuildAndStow();
-                    plane();
-                }
-                case "player" -> player();
-                case "bench" -> bench();
                 case "crash" -> crash();
                 case "recover" -> recover();
+                case "e2e" -> player();
+                case "performance" -> performance();
                 default -> throw new IllegalArgumentException(mode);
             }
         } catch (Throwable e) {
-            failures++;
-            getLogger().log(java.util.logging.Level.SEVERE, "SELFTEST error", e);
+            broken(mode, e);
         }
-        getLogger().info("SELFTEST " + (failures == 0 ? "PASSED" : "FAILED (" + failures + ")") + " " + mode);
+        getLogger().info("SELFTEST " + (failures == 0 ? "PASSED " : "FAILED ") + mode);
         Bukkit.getScheduler().runTask(this, Bukkit::shutdown);
+    }
+
+    @FunctionalInterface
+    private interface Scenario {
+        void run() throws Exception;
+    }
+
+    /** One that breaks is reported and does not stop the ones after it. */
+    private void scenario(String name, Scenario scenario) {
+        getLogger().info("SELFTEST == " + name);
+        try {
+            scenario.run();
+        } catch (Exception e) {
+            broken(name, e);
+        }
+    }
+
+    private void broken(String what, Throwable e) {
+        failures++;
+        getLogger().log(java.util.logging.Level.SEVERE, "SELFTEST error " + what + ": " + e, e);
     }
 
     // Helpers. The test runs on its own thread and borrows the main one.
@@ -259,6 +278,23 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         ticks(ticks);
     }
 
+    /** Turns right to at least this heading. Decided on the main thread, which may be running ahead of the test. */
+    private void turn(Craft craft, float heading) throws Exception {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        sync(() -> {
+            craft.remoteControls(GO_RIGHT);
+            Bukkit.getScheduler().runTaskTimer(this, task -> {
+                if (craft.motion().heading >= heading) {
+                    craft.remoteControls(HOLD);
+                    task.cancel();
+                    done.complete(null);
+                }
+            }, 1, 1);
+            return null;
+        });
+        done.get(60, TimeUnit.SECONDS);
+    }
+
     private long count(Class<? extends Entity> type) throws Exception {
         return sync(() -> (long) world.getEntitiesByClass(type).size());
     }
@@ -326,7 +362,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         }), "the cow kept up");
         double fuel = sync(() -> car.record().fuel);
         check(fuel > 70 && fuel < 80, "burned coal from the chest, " + (int) fuel + " s left");
-        drive(car, GO_RIGHT, 22);
+        turn(car, 85);
         drive(car, Controls.NONE, 100);
         float heading = sync(() -> car.motion().heading);
         check(heading > 45 && heading < 135, "car turned to " + (int) heading);
@@ -678,7 +714,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         check(sync(() -> car.motion().z > 45), "W drives the car, z=" + (int) car.motion().z);
         check(sync(() -> Math.abs(pilot.getLocation().getZ() - (car.motion().z - 0.5)) < 1.2), "the pilot moves with it");
         check(straight[0] == 0, "the client's camera was never taken over");
-        getLogger().info("SELFTEST info straight: " + straight[1] / 5 + " bytes/s to one player");
+        check(straight[1] / 5 < 1000, "driving straight sends one player " + straight[1] / 5 + " bytes/s, under 1000");
 
         bot(pilot, "input shift");
         ticks(3);
@@ -705,7 +741,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         bot(pilot, "reset");
         ticks(40);
         long[] turning = botReport(pilot, "turning");
-        getLogger().info("SELFTEST info turning: " + turning[1] / 2 + " bytes/s to one player");
+        check(turning[1] / 2 < 8000, "turning sends " + turning[1] / 2 + " bytes/s, under 8000");
         check(turning[0] == 0, "nor while turning");
         bot(pilot, "input jump");
         ticks(60);
@@ -789,7 +825,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         ticks(100);
         launched(at(21, 2, 3), "car", "Twin");
         ticks(40);
-        getLogger().info("SELFTEST PASSED crash, halting");
+        getLogger().info("SELFTEST PASSED crash");
         Thread.sleep(500);
         Runtime.getRuntime().halt(0);
     }
@@ -823,14 +859,15 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
 
     // Measuring.
 
-    private void bench() throws Exception {
+    /** The limits are two to three times what a 4-core cloud machine needs, to catch mistakes and not noise. */
+    private void performance() throws Exception {
         StringBuilder table = new StringBuilder();
         loadAround(0, 150, 220);
         ticks(100);
         table.append("| Craft | Blocks | Drawn | Launch | Worst plugin tick | Plugin, flying straight | Plugin, turning "
             + "| Whole server, idle | Whole server, straight | Whole server, turning |\n|---|---|---|---|---|---|---|---|---|---|\n");
-        double idle = serverTime(100);
-        int[][] sizes = {{3, 3, 7}, {7, 5, 15}, {11, 9, 31}, {15, 13, 41}};
+        double idle = both(100)[1];
+        int[][] sizes = {{3, 3, 7}, {7, 5, 15}, {15, 13, 41}};
         for (int[] size : sizes) {
             sync(() -> {
                 fill(0, 20, 0, size[0] - 1, 20 + size[1] - 1, size[2] - 1, Material.WHITE_WOOL);
@@ -857,8 +894,15 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
             table.append(String.format("| %dx%dx%d | %d | %d | %d ticks | %.1f ms | %.3f ms | %.3f ms | %.2f ms | %.2f ms | %.2f ms |%n",
                 size[0], size[1], size[2], craft.record().cells.length, craft.visibleBlocks(), launch, worst[0],
                 straight[0], turning[0], idle, straight[1], turning[1]));
+            String name = craft.record().cells.length + " blocks: ";
+            // The first launch after a start also loads code.
+            limit(name + "slowest launch tick", worst[0], size == sizes[0] ? 150 : 20);
+            limit(name + "plugin, straight", straight[0], 1);
+            limit(name + "plugin, turning", turning[0], 2);
+            limit(name + "added to the server, straight", straight[1] - idle, 1.5 + craft.visibleBlocks() * 0.003);
+            limit(name + "added to the server, turning", turning[1] - idle, 1.5 + craft.visibleBlocks() * 0.004);
             sync(() -> craft.motion().speed = 0);
-            check(dock(craft) == null, "bench craft docked");
+            check(dock(craft) == null, craft.record().name + " docked");
             sync(() -> {
                 CraftRecord.Site s = craft.record().site();
                 for (int dx = -45; dx <= 45; dx++) {
@@ -874,15 +918,17 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
                 return null;
             });
         }
-        Files.writeString(Path.of("bench.md"), table);
-        getLogger().info("SELFTEST bench\n" + table);
+        Files.writeString(Path.of("performance.md"), table);
     }
 
-    private double serverTime(int ticks) throws Exception {
-        return both(ticks)[1];
+    private void limit(String what, double millis, double most) {
+        check(millis <= most, String.format("%s %.2f ms, limit %.2f ms", what, millis, most));
     }
 
-    /** Mean plugin and whole-server milliseconds per tick over this many ticks, at most 100 for the server. */
+    /**
+     * Milliseconds per tick: this plugin's mean over this many ticks, and the whole server's median over the
+     * last 100, which a garbage collection does not disturb.
+     */
     private double[] both(int ticks) throws Exception {
         double[] sum = {0};
         var watch = sync(() -> Bukkit.getScheduler().runTaskTimer(this, () -> sum[0] += crafts.lastMillis(), 1, 1));
@@ -890,11 +936,8 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         return sync(() -> {
             watch.cancel();
             long[] times = Bukkit.getServer().getTickTimes();
-            double total = 0;
-            for (long time : times) {
-                total += time;
-            }
-            return new double[] {sum[0] / ticks, total / times.length / 1.0e6};
+            java.util.Arrays.sort(times);
+            return new double[] {sum[0] / ticks, times[times.length / 2] / 1.0e6};
         });
     }
 }

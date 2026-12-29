@@ -42,14 +42,18 @@ Building: `./gradlew build`. The plugin is `build/libs/Movable-<version>.jar`. D
 
 ## Releases
 
-Every push that passes all tests is released on GitHub:
+Every push that builds and passes the unit tests is released on GitHub:
 
 | Branch | Release | Version |
 |---|---|---|
 | `main` | A release | `0.1.0`, `0.1.1`, `0.1.2` ... |
 | `dev` | A pre-release | `0.1.1-dev.42`, meaning build 42 on the way to `0.1.1` |
 
-The jar that was tested is the jar that is released. The last number goes up by itself; to start `0.2.0` or
+The tests on real servers run every night rather than before each release, so look at
+[their last result](https://github.com/Pixel-Fire-Organization/Movable/actions/workflows/nightly.yml) before merging
+`dev` into `main`.
+
+The last number goes up by itself; to start `0.2.0` or
 `1.0.0`, change `version` in `gradle.properties`.
 
 ## Documentation
