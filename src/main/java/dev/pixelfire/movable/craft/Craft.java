@@ -45,6 +45,9 @@ public final class Craft {
     final int waterLevel;
     final Motion motion;
     final Driver driver;
+    final Surroundings surroundings;
+    /** From the pivot to the farthest corner. */
+    private final double radius;
     final CraftView view;
     final Cargo cargo;
     final List<Rider> riders = new ArrayList<>();
@@ -62,7 +65,8 @@ public final class Craft {
     boolean hasTicket;
 
     Craft(CraftRecord record, CraftType type, World world, Hull hull, Blocks blocks, Vector3d pivot,
-          float baseHeading, long[] dry, int waterLevel, Motion motion, Driver driver, CraftView view) {
+          float baseHeading, long[] dry, int waterLevel, Motion motion, Driver driver, Surroundings surroundings,
+          CraftView view) {
         this.record = record;
         this.type = type;
         this.world = world;
@@ -74,7 +78,11 @@ public final class Craft {
         this.waterLevel = waterLevel;
         this.motion = motion;
         this.driver = driver;
+        this.surroundings = surroundings;
         this.view = view;
+        this.radius = Math.sqrt(
+            square(Math.max(hull.maxX + 1 - pivot.x, pivot.x - hull.minX))
+                + square(Math.max(hull.maxZ + 1 - pivot.z, pivot.z - hull.minZ)) + square(hull.height()));
         this.cargo = new Cargo(this);
     }
 
@@ -123,6 +131,34 @@ public final class Craft {
     public boolean mayUse(Player player) {
         return player.getUniqueId().equals(record.owner) || record.trusted.contains(player.getUniqueId())
             || player.hasPermission("movable.bypass.owner");
+    }
+
+    private static double square(double value) {
+        return value * value;
+    }
+
+    double radius() {
+        return radius;
+    }
+
+    /** Whether the craft is out of the world and takes up room of its own. */
+    boolean isAfloat() {
+        return phase == Phase.ACTIVE || phase == Phase.DOCKING;
+    }
+
+    /** Whether one of the craft's blocks is at this point of the world. Pitch is ignored, as in all collisions. */
+    boolean occupies(double x, double y, double z) {
+        double dy = y - motion.y;
+        if (dy < 0 || dy >= hull.height()) {
+            return false;
+        }
+        double turn = Math.toRadians(motion.heading - baseHeading);
+        double sin = Math.sin(turn);
+        double cos = Math.cos(turn);
+        double dx = x - motion.x;
+        double dz = z - motion.z;
+        return hull.indexOf((int) Math.floor(dx * cos + dz * sin + pivot.x), (int) Math.floor(dy + pivot.y),
+            (int) Math.floor(dz * cos - dx * sin + pivot.z)) >= 0;
     }
 
     /** Blocks per second over ground and up or down. */

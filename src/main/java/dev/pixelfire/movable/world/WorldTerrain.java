@@ -5,11 +5,12 @@ import dev.pixelfire.movable.core.motion.Terrain;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.block.data.Rail;
 
 /**
  * A world as crafts feel it. Never loads a chunk on the main thread: a missing one is asked for in the
- * background and reads as {@link Kind#UNKNOWN} until it arrives.
+ * background, generated if need be, and reads as {@link Kind#UNKNOWN} until it arrives.
  */
 public final class WorldTerrain implements Terrain {
     private final World world;
@@ -20,17 +21,36 @@ public final class WorldTerrain implements Terrain {
     private int chunkX;
     private int chunkZ;
     private boolean loaded;
+    private double west;
+    private double east;
+    private double north;
+    private double south;
 
     public WorldTerrain(World world, BlockTable table) {
         this.world = world;
         this.table = table;
         this.minY = world.getMinHeight();
         this.maxY = world.getMaxHeight();
+        beginTick();
     }
 
     /** Must be called every tick before use: chunks may have been unloaded since the last one. */
     public void beginTick() {
         loaded = false;
+        WorldBorder border = world.getWorldBorder();
+        Location center = border.getCenter();
+        double half = border.getSize() / 2;
+        west = center.getX() - half;
+        east = center.getX() + half;
+        north = center.getZ() - half;
+        south = center.getZ() + half;
+    }
+
+    /** Asks for the chunk at this place, if it is missing, so that it is there when a craft arrives. */
+    public void prepare(double x, double z) {
+        if (x >= west && x < east && z >= north && z < south) {
+            ready((int) Math.floor(x), (int) Math.floor(z));
+        }
     }
 
     private boolean ready(int x, int z) {
@@ -58,7 +78,10 @@ public final class WorldTerrain implements Terrain {
 
     @Override
     public Kind kind(int x, int y, int z) {
-        if (y >= maxY || y < minY || !ready(x, z)) {
+        if (y >= maxY || y < minY || x < west || x + 1 > east || z < north || z + 1 > south) {
+            return Kind.EDGE;
+        }
+        if (!ready(x, z)) {
             return Kind.UNKNOWN;
         }
         Kind kind = table.kind(world.getType(x, y, z));

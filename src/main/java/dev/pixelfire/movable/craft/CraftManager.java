@@ -5,6 +5,7 @@ import dev.pixelfire.movable.config.CraftTypes;
 import dev.pixelfire.movable.config.Messages;
 import dev.pixelfire.movable.config.Settings;
 import dev.pixelfire.movable.core.geom.Cells;
+import dev.pixelfire.movable.core.geom.Heading;
 import dev.pixelfire.movable.core.motion.Controls;
 import dev.pixelfire.movable.core.motion.Motion;
 import dev.pixelfire.movable.core.motion.Motion.Obstacle;
@@ -50,6 +51,9 @@ public final class CraftManager {
     private static final int HUD_TICKS = 4;
     private static final int FUEL_SEARCH_TICKS = 60;
     private static final double SLOW = 2.0;
+    private static final int LOOK_AHEAD_EVERY = 10;
+    private static final int LOOK_AHEAD_TICKS = 60;
+    private static final int CHUNK = 16;
 
     private record Lock(Craft craft, UUID world, LongOpenHashSet cells) {
     }
@@ -153,6 +157,16 @@ public final class CraftManager {
     boolean lockedByOther(Craft craft, World world, int x, int y, int z) {
         for (Lock lock : locks.values()) {
             if (lock.craft != craft && lock.world.equals(world.getUID()) && lock.cells.contains(Cells.pack(x, y, z))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether another craft that is not in the world is at this point. */
+    boolean occupiedByOther(Craft craft, double x, double y, double z) {
+        for (Craft other : crafts.values()) {
+            if (other != craft && other.isAfloat() && other.world.equals(craft.world) && other.occupies(x, y, z)) {
                 return true;
             }
         }
@@ -531,20 +545,22 @@ public final class CraftManager {
         if (rider == null || rider.leaving) {
             return true;
         }
-        if (!(entity instanceof Player player)) {
-            if (canRefuse) {
+        if (canRefuse && !(entity instanceof Player)) {
+            return false;
+        }
+        // Only the sneak key is asked to wait. Teleports, death and other plugins take players off at once.
+        if (canRefuse && entity instanceof Player player && player.isSneaking()) {
+            if (craft.phase != Craft.Phase.ACTIVE) {
                 return false;
             }
-        } else if (canRefuse && player.isOnline() && !player.isDead() && craft.phase != Craft.Phase.ACTIVE) {
-            return false;
-        } else if (canRefuse && craft.speed() > SLOW && !player.isDead() && player.isOnline()
-            && (rider.sneakHeld || tick > rider.mayJumpUntil)) {
-            if (!rider.sneakHeld) {
-                rider.sneakHeld = true;
-                messages.actionBar(player, "jump-warning");
+            if (craft.speed() > SLOW && (rider.sneakHeld || tick > rider.mayJumpUntil)) {
+                if (!rider.sneakHeld) {
+                    rider.sneakHeld = true;
+                    messages.actionBar(player, "jump-warning");
+                }
+                rider.mayJumpUntil = tick + 40;
+                return false;
             }
-            rider.mayJumpUntil = tick + 40;
-            return false;
         }
         rider.leaving = true;
         craft.riders.remove(rider);
@@ -631,12 +647,13 @@ public final class CraftManager {
         double x = m.x;
         double y = m.y;
         double z = m.z;
+        craft.surroundings.look(craft, crafts.values());
         craft.driver.tick(m, controls, powered);
+        lookAhead(craft);
         if ((int) Math.floor(m.x) >> 4 != (int) Math.floor(x) >> 4
             || (int) Math.floor(m.z) >> 4 != (int) Math.floor(z) >> 4) {
-            if (!craft.world.getWorldBorder().isInside(craft.location())
-                || !new CraftEnterChunkEvent(craft.record.id, craft.record.owner, craft.type.id(), craft.location())
-                    .callEvent()) {
+            if (!new CraftEnterChunkEvent(craft.record.id, craft.record.owner, craft.type.id(), craft.location())
+                .callEvent()) {
                 m.x = x;
                 m.y = y;
                 m.z = z;
@@ -658,6 +675,24 @@ public final class CraftManager {
             tell(craft, pilot);
         } else if (craft.remote == null) {
             idle(craft);
+        }
+    }
+
+    /** Asks for the chunks a moving craft will reach soon, so that it seldom has to wait for them. */
+    private void lookAhead(Craft craft) {
+        Motion m = craft.motion;
+        if (m.speed == 0 || (tick + craft.tickOffset()) % LOOK_AHEAD_EVERY != 0) {
+            return;
+        }
+        double way = Math.signum(m.speed);
+        double fx = Heading.forwardX(m.heading) * way;
+        double fz = Heading.forwardZ(m.heading) * way;
+        double far = craft.radius() + Math.abs(m.speed) * LOOK_AHEAD_TICKS;
+        WorldTerrain terrain = terrain(craft.world);
+        for (double distance = craft.radius(); distance <= far + CHUNK; distance += CHUNK) {
+            for (int side = -1; side <= 1; side++) {
+                terrain.prepare(m.x + fx * distance - fz * side * CHUNK, m.z + fz * distance + fx * side * CHUNK);
+            }
         }
     }
 
@@ -683,9 +718,16 @@ public final class CraftManager {
 
     private void tell(Craft craft, Player pilot) {
         Obstacle met = craft.motion.obstacle;
-        if (met == Obstacle.SHALLOW || met == Obstacle.END_OF_TRACK) {
-            messages.actionBar(pilot, met == Obstacle.SHALLOW ? "hit-shallow" : "hit-track");
-            craft.hudQuietUntil = tick + 30;
+        String message = switch (met) {
+            case SHALLOW -> "hit-shallow";
+            case DEEP -> "hit-deep";
+            case END_OF_TRACK -> "hit-track";
+            case LOADING -> "loading";
+            case TERRAIN, NONE -> null;
+        };
+        if (message != null) {
+            messages.actionBar(pilot, message);
+            craft.hudQuietUntil = tick + (met == Obstacle.LOADING ? 5 : 30);
         } else if (tick % HUD_TICKS == 0 && tick >= craft.hudQuietUntil) {
             Rider rider = craft.rider(pilot);
             if (rider == null || rider.mayJumpUntil < tick) {

@@ -43,8 +43,8 @@ of a block.
 4. **Only the skin collides.** Terrain checks use exposed blocks only.
 5. **Heavy work is spread out.** Detecting, lifting and placing run under one shared per-tick time
    budget, so a large ship takes several ticks to launch instead of freezing the server.
-6. **Chunks are never loaded synchronously.** A craft reaching unloaded terrain asks for it in the
-   background and waits.
+6. **Chunks are never loaded synchronously.** A moving craft asks for the chunks ahead of it in the
+   background. If it still gets there first it waits, keeping its speed and throttle, and carries on by itself.
 7. **Standing still is cheap, docked is free.** An active craft that is not moving skips physics and sends
    nothing. The server still ticks its display entities, so unpiloted crafts dock themselves.
 
@@ -73,7 +73,7 @@ of a block.
 - A **throttle lever** stays where you leave it, so long trips need no held key. It catches at neutral:
   release and press again to go past it.
 - HUD on the action bar: speed, throttle, altitude, heading and fuel.
-- Sneaking off a moving craft needs a second sneak within two seconds.
+- Sneaking off a moving craft needs a second sneak within two seconds. Teleports take a player off at once.
 
 ### Vehicle behaviour (M1)
 
@@ -88,6 +88,12 @@ of a block.
 
 Shipped types: `car`, `truck`, `boat`, `ship`, `submarine`, `airship`, `helicopter`, `plane`, `train`.
 Types are YAML files, so owners can add more without code.
+
+### Collisions (M1)
+- Crafts stop at blocks, at parked crafts and at each other. Nothing is damaged or pushed.
+- A craft that finds something inside it, such as a block placed there, can always move out.
+- The world border and the build limits hold crafts too.
+- Players and mobs in the way are passed through (see M2).
 
 ### Interactive while moving (M1)
 - **Seats:** right-click any stair block to sit.
@@ -107,7 +113,7 @@ Types are YAML files, so owners can add more without code.
 - Limits: blocks per type, visible blocks per craft, block entities per craft, active crafts per player and per server.
 
 ### Planned
-- **M2:** coupled train wagons; pushing or hurting entities in the way; item frames and paintings aboard
+- **M2:** parked crafts travelling on another one, such as a car on a ferry; coupled train wagons; pushing or hurting entities in the way; item frames and paintings aboard
   (M1 refuses to launch and says why); economy hooks; WorldGuard region flags.
 - **M3:** hull damage, sinking, cannons.
 

@@ -355,7 +355,8 @@ final class Launch implements Job, Detector.Source {
         Motion motion = new Motion(helm.getX() + pivotX, helm.getY() + pivotY, helm.getZ() + pivotZ, forward);
         // Not resting on anything until the first tick has looked.
         motion.airborne = drive == Drive.LAND || drive == Drive.PLANE;
-        Driver driver = new Driver(type.performance(), body, terrain, track, clearance);
+        Surroundings surroundings = new Surroundings(terrain);
+        Driver driver = new Driver(type.performance(), body, surroundings, track, clearance);
 
         CraftRecord record = known != null ? known
             : new CraftRecord(UUID.randomUUID(), owner, ownerName, type.id(), name);
@@ -366,7 +367,7 @@ final class Launch implements Job, Detector.Source {
             new Vector3f((float) pivotX, (float) pivotY, (float) pivotZ), forward, manager.settings().viewRange());
         craft = new Craft(record, type, world, hull, new Blocks(cells, data),
             new Vector3d(pivotX, pivotY, pivotZ), forward,
-            drive.floats() ? hull.drySpaces(water) : new long[0], water, motion, driver, view);
+            drive.floats() ? hull.drySpaces(water) : new long[0], water, motion, driver, surroundings, view);
         for (long cell : cells) {
             if (manager.lockedByOther(null, world,
                 helm.getX() + Cells.x(cell), helm.getY() + Cells.y(cell), helm.getZ() + Cells.z(cell))) {
