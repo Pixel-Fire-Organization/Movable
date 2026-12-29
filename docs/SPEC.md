@@ -70,7 +70,8 @@ of a block.
 | Sprint | | | descend | nose down |
 | Sneak | leave the controls | leave | leave | leave |
 
-- A **throttle lever** stays where you leave it, so long trips need no held key.
+- A **throttle lever** stays where you leave it, so long trips need no held key. It catches at neutral:
+  release and press again to go past it.
 - HUD on the action bar: speed, throttle, altitude, heading and fuel.
 - Sneaking off a moving craft needs a second sneak within two seconds.
 

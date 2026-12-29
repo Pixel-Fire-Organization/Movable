@@ -40,6 +40,18 @@ Put the jar in `plugins` and start the server. Settings are in `plugins/Movable/
 Building: `./gradlew build`. The plugin is `build/libs/Movable-<version>.jar`. Do not install
 `MovableSelfTest`, which is only for testing.
 
+## Releases
+
+Every push that passes all tests is released on GitHub:
+
+| Branch | Release | Version |
+|---|---|---|
+| `main` | A release | `0.1.0`, `0.1.1`, `0.1.2` ... |
+| `dev` | A pre-release | `0.1.1-dev.42`, meaning build 42 on the way to `0.1.1` |
+
+The jar that was tested is the jar that is released. The last number goes up by itself; to start `0.2.0` or
+`1.0.0`, change `version` in `gradle.properties`.
+
 ## Documentation
 
 - [Specification](docs/SPEC.md): features, limits, how it works, commands, permissions and events

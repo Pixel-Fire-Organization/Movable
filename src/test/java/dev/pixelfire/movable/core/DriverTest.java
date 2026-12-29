@@ -235,6 +235,19 @@ class DriverTest {
     }
 
     @Test
+    void leverCatchesAtNeutral() {
+        Driver driver = driver(spec(Drive.HOVER, Throttle.LEVER), 0, null);
+        Motion m = new Motion(0.5, 70, 0.5, 0);
+        Controls back = new Controls(false, true, false, false, false, false);
+        run(driver, m, GO, 17);
+        run(driver, m, back, 60);
+        assertEquals(0, m.lever);
+        run(driver, m, Controls.NONE, 1);
+        run(driver, m, back, 10);
+        assertEquals(-0.25, m.lever, 1e-9);
+    }
+
+    @Test
     void handbrakeBeatsThrottle() {
         Driver driver = driver(spec(Drive.LAND, Throttle.HOLD), 0, null);
         Motion m = new Motion(0.5, 64, 0.5, 0);

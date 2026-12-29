@@ -56,6 +56,8 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
     private static final Controls GO = new Controls(true, false, false, false, false, false);
     private static final Controls GO_RIGHT = new Controls(true, false, false, true, false, false);
     private static final Controls UP = new Controls(false, false, false, false, true, false);
+    private static final Controls DOWN = new Controls(false, false, false, false, false, true);
+    private static final Controls HOLD = new Controls(false, false, false, false, false, false);
     private static final Controls BACK = new Controls(false, true, false, false, false, false);
 
     private MovablePlugin movable;
@@ -128,11 +130,13 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
                 case "land" -> car();
                 case "water" -> {
                     boat();
+                    submarine();
                     train();
                 }
                 case "air" -> {
                     refusals();
                     rebuildAndStow();
+                    plane();
                 }
                 case "player" -> player();
                 case "bench" -> bench();
@@ -408,6 +412,62 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         check(sync(() -> world.getBlockAt(site.x(), site.y() - 1, site.z() - 2).getType().isAir()), "and stays dry");
     }
 
+    private void submarine() throws Exception {
+        loadAround(300, 30, 80);
+        sync(() -> {
+            fill(285, 0, -5, 315, 12, 75, Material.STONE);
+            fill(286, 1, -4, 314, 12, 74, Material.WATER);
+            fill(298, 9, 0, 302, 12, 8, Material.IRON_BLOCK);
+            fill(299, 10, 1, 301, 11, 7, Material.AIR);
+            at(299, 10, 7).setType(Material.CHEST, false);
+            ((Chest) at(299, 10, 7).getState(false)).getBlockInventory().addItem(new ItemStack(Material.COAL_BLOCK, 4));
+            helm(300, 10, 6, "submarine", "Nemo");
+            return null;
+        });
+        Craft sub = launched(at(300, 10, 6), "submarine", "Nemo");
+        drive(sub, DOWN, 30);
+        check(sync(() -> sub.motion().y < ground + 6), "submarine dived to " + (int) (sub.motion().y - ground));
+        drive(sub, GO, 60);
+        check(sync(() -> sub.motion().z > 10), "and went forward under water");
+        drive(sub, UP, 100);
+        check(sync(() -> Math.abs(sub.motion().y - ground - 9) < 0.05), "it surfaces no higher than it was built");
+        drive(sub, BACK, 80);
+        drive(sub, HOLD, 60);
+        sync(() -> sub.motion().speed = 0);
+        check(dock(sub) == null, "submarine docked");
+        CraftRecord.Site site = sub.record().site();
+        check(sync(() -> world.getBlockAt(site.x(), site.y(), site.z() - 3).getType().isAir()
+            && world.getBlockAt(site.x() + 3, site.y(), site.z()).getType() == Material.WATER), "dry inside, wet outside");
+    }
+
+    private void plane() throws Exception {
+        loadAround(-300, 200, 260);
+        sync(() -> {
+            fill(-300, 1, 0, -300, 2, 8, Material.WHITE_CONCRETE);
+            fill(-305, 1, 4, -295, 1, 5, Material.WHITE_CONCRETE);
+            for (int[] wheel : new int[][] {{-302, 4}, {-298, 4}, {-300, 0}}) {
+                at(wheel[0], 0, wheel[1]).setType(Material.BLACK_WOOL, false);
+            }
+            helm(-300, 3, 5, "plane", "Swift");
+            at(-300, 3, 6).setType(Material.WHITE_CONCRETE, false);
+            return null;
+        });
+        Craft plane = launched(at(-300, 3, 5), "plane", "Swift");
+        sync(() -> plane.record().fuel = 1000);
+        check(plane.record().cells.length == 18 + 20 + 3 + 2, "plane kept its wings and wheels, " + plane.record().cells.length);
+        drive(plane, UP, 20);
+        check(sync(() -> plane.motion().y == ground), "it cannot take off standing still");
+        drive(plane, GO, 80);
+        check(sync(() -> !plane.motion().airborne && plane.motion().z > 20), "it rolls down the runway");
+        drive(plane, UP, 60);
+        double height = sync(() -> plane.motion().y - ground);
+        check(height > 15 && sync(() -> plane.motion().airborne && plane.motion().pitch < -20), "it took off, height " + (int) height);
+        drive(plane, BACK, 40);
+        drive(plane, HOLD, 400);
+        check(sync(() -> !plane.motion().airborne && plane.motion().y == ground && plane.motion().still()), "it came down and stopped");
+        check(dock(plane) == null, "plane docked");
+    }
+
     private void train() throws Exception {
         loadAround(400, 40, 90);
         sync(() -> {
@@ -575,6 +635,23 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
             return pilot.teleport(new Location(world, -0.5, ground, 3.5));
         });
         ticks(60);
+        // Writing the sign.
+        sync(() -> {
+            BlockData blank = at(1, 2, 3).getBlockData();
+            at(1, 2, 3).setType(Material.AIR, false);
+            at(1, 2, 3).setBlockData(blank, false);
+            pilot.openSign((Sign) at(1, 2, 3).getState(), Side.FRONT);
+            return null;
+        });
+        ticks(5);
+        bot(pilot, "sign 1 " + (ground + 2) + " 3 [movable] CAR Mine");
+        ticks(10);
+        check(sync(() -> {
+            var front = ((Sign) at(1, 2, 3).getState()).getSide(Side.FRONT);
+            var plain = PlainTextComponentSerializer.plainText();
+            return plain.serialize(front.line(0)).equals("[Movable]") && plain.serialize(front.line(1)).equals("car");
+        }), "a sign written by a player becomes a helm");
+
         String helm = "click 1 " + (ground + 2) + " 3";
 
         fenced = true;
@@ -589,7 +666,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         }
         Craft car = sync(() -> crafts.carrying(pilot));
         check(car != null && pilot.getUniqueId().equals(car.pilot()), "clicking the helm launches and seats the pilot");
-        check(car.record().owner.equals(pilot.getUniqueId()), "the pilot owns it");
+        check(car.record().owner.equals(pilot.getUniqueId()) && car.record().name.equals("Mine"), "the pilot owns it and named it");
         check(sync(() -> Math.abs(pilot.getLocation().getZ() - 2.5) < 0.01), "on the stair by the helm");
         ticks(20);
 

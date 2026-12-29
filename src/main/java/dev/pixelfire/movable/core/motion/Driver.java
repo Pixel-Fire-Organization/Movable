@@ -12,7 +12,6 @@ public final class Driver {
     private static final double RISE = 0.5;
     private static final double SETTLE = 0.1;
     private static final double LEVER_STEP = 0.025;
-    private static final double LEVER_NOTCH = 0.02;
     private static final double AT_REST = 0.002;
     private static final double MAX_STEP = 0.9;
     private static final double STALL_SHARE = 0.75;
@@ -43,6 +42,9 @@ public final class Driver {
     /** @param powered false when out of fuel: the craft can steer, brake and coast but not pull */
     public void tick(Motion m, Controls c, boolean powered) {
         m.obstacle = Obstacle.NONE;
+        if (c.push() == 0) {
+            m.leverCaught = false;
+        }
         if (m.still() && m.lever == 0 && c.equals(Controls.NONE)) {
             return;
         }
@@ -80,10 +82,7 @@ public final class Driver {
         double target;
         if (spec.throttle() == Throttle.LEVER) {
             double lowest = reverse > 0 ? -1 : 0;
-            m.lever = Math.clamp(m.lever + c.push() * LEVER_STEP, lowest, 1);
-            if (c.push() == 0 && Math.abs(m.lever) < LEVER_NOTCH) {
-                m.lever = 0;
-            }
+            moveLever(m, c.push(), lowest);
             if (handbrake) {
                 m.lever = 0;
             }
@@ -102,6 +101,19 @@ public final class Driver {
         }
         if (target == 0 && Math.abs(m.speed) < AT_REST) {
             m.speed = 0;
+        }
+    }
+
+    /** Neutral has a notch, so that easing off to stop does not slip into reverse. */
+    private static void moveLever(Motion m, int push, double lowest) {
+        if (push == 0 || m.leverCaught) {
+            return;
+        }
+        double before = m.lever;
+        m.lever = Math.clamp(before + push * LEVER_STEP, lowest, 1);
+        if (before * push < 0 && (m.lever * push >= 0 || Math.abs(m.lever) < LEVER_STEP / 2)) {
+            m.lever = 0;
+            m.leverCaught = true;
         }
     }
 

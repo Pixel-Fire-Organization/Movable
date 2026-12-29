@@ -16,7 +16,7 @@ function join (attempt) {
   const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
 
   client.on('error', error => {
-    if (!playing && attempt < 60) setTimeout(() => join(attempt + 1), 1000)
+    if (!playing && attempt < 150) setTimeout(() => join(attempt + 1), 1000)
     else console.log('BOT error', error.message)
   })
   client.on('end', reason => { if (playing) { console.log('BOT left', reason); process.exit(0) } })
@@ -53,6 +53,10 @@ function join (attempt) {
         hand: 'main_hand', location: { x, y, z }, direction: 2, cursorX: 0.5, cursorY: 0.5, cursorZ: 0.5,
         insideBlock: false, worldBorderHit: false, sequence: ++sequence
       })
+    } else if (what === 'sign') {
+      const [x, y, z] = args.slice(0, 3).map(Number)
+      const [text1, text2, text3 = ''] = args.slice(3)
+      client.write('update_sign', { location: { x, y, z }, isFrontText: true, text1, text2, text3, text4: '' })
     } else if (what === 'input') {
       const inputs = {}
       for (const name of INPUTS) inputs[name] = args.includes(name)

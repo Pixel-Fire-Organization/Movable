@@ -11,6 +11,8 @@ public final class Motion {
     public double climbSpeed;
     /** Lever position from -1 to 1. */
     public double lever;
+    /** The lever has just come back to neutral and stays there until the key is let go. */
+    boolean leverCaught;
     public boolean airborne;
     /** Set for one tick when something stopped the craft. */
     public Obstacle obstacle = Obstacle.NONE;
