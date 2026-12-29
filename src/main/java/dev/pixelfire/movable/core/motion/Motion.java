@@ -17,7 +17,7 @@ public final class Motion {
     /** Set for one tick when something stopped the craft. */
     public Obstacle obstacle = Obstacle.NONE;
 
-    public enum Obstacle { NONE, TERRAIN, SHALLOW, END_OF_TRACK, DEPTH_LIMIT }
+    public enum Obstacle { NONE, TERRAIN, SHALLOW, DEEP, END_OF_TRACK, LOADING }
 
     public Motion(double x, double y, double z, float heading) {
         this.x = x;

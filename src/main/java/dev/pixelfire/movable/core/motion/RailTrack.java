@@ -30,6 +30,7 @@ public final class RailTrack {
     }
 
     private final List<Rail> rails = new ArrayList<>();
+    private boolean unloaded;
 
     private RailTrack() {
     }
@@ -49,8 +50,14 @@ public final class RailTrack {
         return track;
     }
 
+    /** Whether the last {@link #at} found no rail because the world there is not loaded yet. */
+    boolean unloaded() {
+        return unloaded;
+    }
+
     /** The point this far along the line, or null when the rails do not reach that far. */
     public Point at(Terrain terrain, double distance) {
+        unloaded = false;
         while (rails.getLast().end < distance) {
             Rail tip = rails.getLast();
             Rail next = next(terrain, tip, tip.front, true);
@@ -89,10 +96,14 @@ public final class RailTrack {
         return rails.size();
     }
 
-    private static Rail next(Terrain terrain, Rail tip, RailShape.End out, boolean forwards) {
+    private Rail next(Terrain terrain, Rail tip, RailShape.End out, boolean forwards) {
         int x = tip.x + out.side().dx;
         int z = tip.z + out.side().dz;
         int y = tip.y + (out.high() ? 1 : 0);
+        if (terrain.kind(x, y, z) == Terrain.Kind.UNKNOWN) {
+            unloaded = true;
+            return null;
+        }
         RailShape.Side from = out.side().opposite();
         RailShape shape = terrain.rail(x, y, z);
         RailShape.End in = shape == null ? null : shape.end(from, false);

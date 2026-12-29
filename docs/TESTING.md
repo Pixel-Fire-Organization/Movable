@@ -3,14 +3,16 @@
 | Suite | Command | Takes | Covers |
 |---|---|---|---|
 | Unit | `./gradlew test` | seconds | Geometry, detection, driving, rails and the file format, without a server |
-| Integration | `tools/test.sh integration` | 1 minute | Crafts on a real server: every kind of vehicle, chests and other block data, docking, refusals, stowing, and recovery after the server is halted |
-| End-to-end | `tools/test.sh e2e` | 1 minute | A real network client: writing the sign, helm, seat, keys, chests, sneaking, quitting, protection, traffic |
+| Integration | `tools/test.sh integration` | 2 minutes | Crafts on a real server: every kind of vehicle, several at once, collisions, edge cases, unloaded chunks, and recovery after the server is halted |
+| End-to-end | `tools/test.sh e2e` | 3 minutes | Real network clients, alone and together: signs, seats, keys, chests, trust, dying, teleporting, quitting, exploring |
 | Performance | `tools/test.sh performance` | 1.5 minutes | Server time and launch time by craft size. Run it with nothing else going on |
+
+Every scenario is listed in [SCENARIOS.md](SCENARIOS.md).
 
 Add a Paper version to use another one: `tools/test.sh e2e 26.4.1`. The default is 26.3.
 
 `tools/test.sh` downloads Paper, builds the plugin, and runs throwaway servers in `run/<suite>-<version>`,
-where the logs are too. It needs Java 25 (as `java`, or in `JAVA`), `jq`, `curl`, 3 GB of memory, and Node for
+where the logs are too. It needs Java 25 (as `java`, or in `JAVA`), `jq`, `curl`, about 3 GB of memory, and Node for
 `e2e`. The servers are reachable only from the same machine, on port 25600 unless `PORT` says otherwise. They
 start with Mojang's EULA accepted, on GitHub too, so only use this if you accept the
 [EULA](https://aka.ms/MinecraftEULA).

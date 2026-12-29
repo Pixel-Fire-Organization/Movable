@@ -132,7 +132,7 @@ public final class Driver {
         double ground = body.ground(terrain, m.x, m.y, m.z, m.heading, climb, MAX_FALL);
         if (!Double.isNaN(ground) && ground >= m.y) {
             double y = Math.min(ground, m.y + RISE);
-            if (y > m.y && body.fits(terrain, m.x, y, m.z, m.heading)) {
+            if (y > m.y && free(m, m.x, y, m.z, m.heading)) {
                 m.y = y;
             }
             m.climbSpeed = 0;
@@ -145,7 +145,7 @@ public final class Driver {
             m.y = ground;
             m.climbSpeed = 0;
             m.airborne = false;
-        } else if (body.fits(terrain, m.x, y, m.z, m.heading)) {
+        } else if (free(m, m.x, y, m.z, m.heading)) {
             m.y = y;
             m.airborne = true;
         } else {
@@ -156,10 +156,11 @@ public final class Driver {
 
     /** Turns and moves at the current speed in steps short enough not to jump through a wall. */
     private void advance(Motion m, float heading, double climb) {
+        boolean avoidDeep = climb > 0 && !m.airborne && !body.overDeepWater(terrain, m.x, m.y, m.z, m.heading);
         if (heading != m.heading) {
-            if (body.fits(terrain, m.x, m.y, m.z, heading)) {
+            if (free(m, m.x, m.y, m.z, heading)) {
                 m.heading = heading;
-            } else {
+            } else if (m.obstacle != Obstacle.LOADING) {
                 m.obstacle = Obstacle.TERRAIN;
             }
         }
@@ -172,10 +173,20 @@ public final class Driver {
             left -= step;
             double nx = m.x + fx * step;
             double nz = m.z + fz * step;
-            if (body.fits(terrain, nx, m.y, nz, m.heading)) {
+            if (free(m, nx, m.y, nz, m.heading)) {
+                if (avoidDeep && body.overDeepWater(terrain, nx, m.y, nz, m.heading)) {
+                    m.speed = 0;
+                    m.lever = 0;
+                    m.obstacle = Obstacle.DEEP;
+                    return;
+                }
                 m.x = nx;
                 m.z = nz;
                 continue;
+            }
+            if (m.obstacle == Obstacle.LOADING) {
+                // Keep the speed and the lever: this is not something the craft ran into.
+                return;
             }
             if (climb > 0 && stepUp(m, nx, nz, climb)) {
                 continue;
@@ -187,13 +198,33 @@ public final class Driver {
         }
     }
 
+    /**
+     * Whether the craft may be at this pose. One that already has something inside it, because a block was
+     * placed or another craft came to be there, may move as long as that does not make it worse.
+     */
+    private boolean free(Motion m, double x, double y, double z, float heading) {
+        Terrain.Kind blocker = body.blocker(terrain, x, y, z, heading);
+        if (blocker == null) {
+            return true;
+        }
+        if (blocker == Terrain.Kind.UNKNOWN) {
+            m.obstacle = Obstacle.LOADING;
+            return false;
+        }
+        int now = body.overlap(terrain, m.x, m.y, m.z, m.heading);
+        return now > 0 && body.overlap(terrain, x, y, z, heading) <= now;
+    }
+
     private boolean stepUp(Motion m, double nx, double nz, double climb) {
+        if (!body.hasStep(terrain, nx, m.y, nz, m.heading, climb)) {
+            return false;
+        }
         for (double up = RISE; up <= climb; up += RISE) {
-            if (body.fits(terrain, nx, m.y + up, nz, m.heading)) {
+            if (free(m, nx, m.y + up, nz, m.heading)) {
                 double y = m.y + Math.min(up, RISE);
                 if (up > RISE) {
                     // Too high for one tick: rise on the spot first and keep the speed.
-                    if (!body.fits(terrain, m.x, y, m.z, m.heading)) {
+                    if (!free(m, m.x, y, m.z, m.heading)) {
                         return false;
                     }
                 } else {
@@ -223,7 +254,7 @@ public final class Driver {
             return;
         }
         double next = m.y + Math.clamp(y - m.y, -SETTLE, SETTLE);
-        if (body.fits(terrain, m.x, next, m.z, m.heading)) {
+        if (free(m, m.x, next, m.z, m.heading)) {
             m.y = next;
         }
     }
@@ -250,7 +281,7 @@ public final class Driver {
         }
         if (y == m.y) {
             m.climbSpeed = 0;
-        } else if (body.fits(terrain, m.x, y, m.z, m.heading)) {
+        } else if (free(m, m.x, y, m.z, m.heading)) {
             m.y = y;
         } else {
             m.climbSpeed = 0;
@@ -262,7 +293,7 @@ public final class Driver {
         double takeoff = spec.takeoffSpeed() / TICKS;
         if (!m.airborne) {
             if (c.lift() > 0 && m.speed >= takeoff
-                && body.fits(terrain, m.x, m.y + RISE, m.z, m.heading)) {
+                && free(m, m.x, m.y + RISE, m.z, m.heading)) {
                 m.airborne = true;
                 m.y += RISE;
                 m.pitch = -PITCH_STEP;
@@ -285,6 +316,9 @@ public final class Driver {
         m.speed = level * Math.cos(Math.toRadians(m.pitch));
         advance(m, steered(m, c, true), 0);
         m.speed = m.obstacle == Obstacle.TERRAIN && m.speed == 0 ? 0 : level;
+        if (m.obstacle == Obstacle.LOADING) {
+            return;
+        }
 
         double y = m.y + m.climbSpeed;
         double ground = m.climbSpeed > 0 ? Double.NaN
@@ -294,7 +328,7 @@ public final class Driver {
             m.airborne = false;
             m.climbSpeed = 0;
             m.pitch = 0;
-        } else if (body.fits(terrain, m.x, y, m.z, m.heading)) {
+        } else if (free(m, m.x, y, m.z, m.heading)) {
             m.y = y;
         } else {
             m.climbSpeed = 0;
@@ -307,8 +341,13 @@ public final class Driver {
     private void rail(Motion m) {
         double next = travelled + m.speed;
         RailTrack.Point front = track.at(terrain, next + bogies / 2);
+        boolean loading = track.unloaded();
         RailTrack.Point rear = track.at(terrain, next - bogies / 2);
         if (front == null || rear == null) {
+            if (loading || track.unloaded()) {
+                m.obstacle = Obstacle.LOADING;
+                return;
+            }
             m.obstacle = Obstacle.END_OF_TRACK;
         } else {
             double x = (front.x() + rear.x()) / 2;
@@ -317,7 +356,7 @@ public final class Driver {
             double dx = front.x() - rear.x();
             double dz = front.z() - rear.z();
             float heading = Heading.of(dx, dz);
-            if (body.fits(terrain, x, y, z, heading)) {
+            if (free(m, x, y, z, heading)) {
                 travelled = next;
                 m.x = x;
                 m.y = y;
@@ -325,6 +364,9 @@ public final class Driver {
                 m.heading = heading;
                 m.pitch = (float) -Math.toDegrees(Math.atan2(front.y() - rear.y(), Math.sqrt(dx * dx + dz * dz)));
                 track.trim(next - bogies, next + bogies);
+                return;
+            }
+            if (m.obstacle == Obstacle.LOADING) {
                 return;
             }
             m.obstacle = Obstacle.TERRAIN;

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.pixelfire.movable.core.geom.Cells;
 import dev.pixelfire.movable.core.geom.Hull;
 import dev.pixelfire.movable.core.motion.Body;
 import dev.pixelfire.movable.core.motion.Controls;
@@ -86,6 +87,110 @@ class DriverTest {
         assertEquals(Obstacle.TERRAIN, met);
         assertEquals(65, m.y, 1e-6);
         assertTrue(m.z + 2.5 > 28.5 && m.z + 2.5 < 30.6, "stopped with its nose at " + (m.z + 2.5));
+    }
+
+    @Test
+    void carNeverClimbsAWallHoweverLongItPushes() {
+        world.fill(-20, 64, 10, 20, 65, 200, Kind.SOLID);
+        Driver driver = driver(spec(Drive.LAND, Throttle.HOLD), 0, null);
+        Motion m = new Motion(0.5, 64, 0.5, 0);
+        run(driver, m, GO, 400);
+        assertEquals(64, m.y, 1e-6);
+        assertTrue(m.z < 8, "got to " + m.z);
+    }
+
+    /** Four wheels at the corners, a body on them and a cabin: what players build. */
+    private static long[] cart() {
+        return java.util.stream.LongStream.concat(
+            java.util.stream.LongStream.of(GeometryTest.box(-1, 1, -2, 1, 1, 2)),
+            java.util.stream.LongStream.of(Cells.pack(-1, 0, -2), Cells.pack(1, 0, -2), Cells.pack(-1, 0, 2),
+                Cells.pack(1, 0, 2), Cells.pack(0, 2, 1))).toArray();
+    }
+
+    @Test
+    void carDoesNotClimbOntoAnotherCar() {
+        for (long cell : cart()) {
+            world.set(Cells.x(cell), 64 + Cells.y(cell), 42 + Cells.z(cell), Kind.SOLID);
+        }
+        Body cart = new Body(new Hull(cart()), Drive.LAND, 0.5, 0, 0.5, 0, 0);
+        Driver driver = new Driver(spec(Drive.LAND, Throttle.HOLD), cart, world, null, 0);
+        Motion m = new Motion(0.5, 64, 0.5, 0);
+        for (int i = 0; i < 300; i++) {
+            driver.tick(m, GO, true);
+            assertEquals(64, m.y, 1e-6);
+        }
+        assertTrue(m.z > 36 && m.z < 39, "stopped at " + m.z);
+    }
+
+    @Test
+    void aWideTruckClimbsAStepThatOnlyOneCornerMeets() {
+        world.fill(9, 64, 30, 9, 64, 34, Kind.SOLID);
+        Body truck = new Body(new Hull(GeometryTest.box(-9, 0, -9, 9, 1, 9)), Drive.LAND, 0.5, 0, 0.5, 0, 0);
+        Driver driver = new Driver(spec(Drive.LAND, Throttle.HOLD), truck, world, null, 0);
+        Motion m = new Motion(0.5, 64, 0.5, 0);
+        run(driver, m, GO, 200);
+        assertTrue(m.z > 60, "got to " + m.z);
+    }
+
+    @Test
+    void carStopsAtDeepWaterButFordsAPuddle() {
+        world.fill(-20, 63, 10, 20, 63, 20, Kind.WATER);
+        world.fill(-20, 60, 40, 20, 63, 80, Kind.WATER);
+        Driver driver = driver(spec(Drive.LAND, Throttle.HOLD), 0, null);
+        Motion m = new Motion(0.5, 64, 0.5, 0);
+        run(driver, m, GO, 400);
+        assertTrue(m.z > 35 && m.z < 42, "stopped at " + m.z);
+        run(driver, m, new Controls(false, true, false, false, false, false), 100);
+        assertTrue(m.z < 34);
+    }
+
+    @Test
+    void craftsStopAtEachOther() {
+        world.craftFrom = 30;
+        Driver driver = driver(spec(Drive.HOVER, Throttle.LEVER), 0, null);
+        Motion m = new Motion(0.5, 70, 0.5, 0);
+        run(driver, m, GO, 200);
+        assertTrue(m.z > 26 && m.z < 28, "stopped at " + m.z);
+    }
+
+    @Test
+    void aCraftWithSomethingInsideItCanGetAway() {
+        world.set(0, 70, 0, Kind.SOLID);
+        Driver driver = driver(spec(Drive.HOVER, Throttle.LEVER), 0, null);
+        Motion m = new Motion(0.5, 70, 0.5, 0);
+        run(driver, m, GO, 100);
+        assertTrue(m.z > 20, "got to " + m.z);
+    }
+
+    @Test
+    void waitingForTheWorldKeepsSpeedAndLever() {
+        world.fill(-20, 60, 20, 20, 90, 60, Kind.UNKNOWN);
+        Driver driver = driver(spec(Drive.HOVER, Throttle.LEVER), 0, null);
+        Motion m = new Motion(0.5, 70, 0.5, 0);
+        run(driver, m, GO, 100);
+        assertEquals(Obstacle.LOADING, m.obstacle);
+        assertEquals(1, m.lever);
+        assertEquals(16 / 20.0, m.speed, 1e-9);
+        double z = m.z;
+        world.fill(-20, 60, 20, 20, 90, 60, Kind.OPEN);
+        run(driver, m, Controls.NONE, 10);
+        assertEquals(z + 8, m.z, 0.01);
+    }
+
+    @Test
+    void trainWaitsForRailsThatAreNotLoaded() {
+        for (int z = 0; z < 60; z++) {
+            world.rail(0, 64, z, RailShape.NORTH_SOUTH);
+        }
+        world.set(0, 64, 30, Kind.UNKNOWN);
+        RailTrack track = RailTrack.start(world, 0, 64, 4, 0, 1);
+        Driver driver = driver(spec(Drive.RAIL, Throttle.LEVER), 0, track);
+        Motion m = new Motion(0.5, 65, 4.5, 0);
+        run(driver, m, GO, 100);
+        assertEquals(Obstacle.LOADING, m.obstacle);
+        world.set(0, 64, 30, Kind.OPEN);
+        run(driver, m, Controls.NONE, 20);
+        assertTrue(m.z > 35, "got to " + m.z);
     }
 
     @Test

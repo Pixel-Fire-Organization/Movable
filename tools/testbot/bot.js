@@ -38,6 +38,9 @@ function join (attempt) {
     client.write('teleport_confirm', { teleportId: packet.teleportId })
     client.write('position_look', { ...me, flags: { onGround: false, hasHorizontalCollision: false } })
   })
+  client.on('update_health', packet => {
+    if (packet.health <= 0) client.write('client_command', { actionId: 'perform_respawn' })
+  })
   client.on('chunk_batch_finished', () => client.write('chunk_batch_received', { chunksPerTick: 20 }))
   client.on('systemChat', packet => {
     const order = /BOT ([^"\\]*)/.exec(JSON.stringify(packet))

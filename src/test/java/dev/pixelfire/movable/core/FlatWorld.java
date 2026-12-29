@@ -29,6 +29,19 @@ final class FlatWorld implements Terrain {
         rails.put(Cells.pack(x, y, z), shape);
     }
 
+    /** Another craft: everything from this z on. */
+    double craftFrom = Double.POSITIVE_INFINITY;
+
+    @Override
+    public boolean craftsNear() {
+        return craftFrom != Double.POSITIVE_INFINITY;
+    }
+
+    @Override
+    public boolean craftAt(double x, double y, double z) {
+        return z >= craftFrom;
+    }
+
     @Override
     public Kind kind(int x, int y, int z) {
         return blocks.getOrDefault(Cells.pack(x, y, z), y < 64 ? Kind.SOLID : Kind.OPEN);

@@ -60,4 +60,4 @@ The last number goes up by itself; to start `0.2.0` or
 
 - [Specification](docs/SPEC.md): features, limits, how it works, commands, permissions and events
 - [Performance](docs/PERFORMANCE.md): what it costs, measured
-- [Testing](docs/TESTING.md)
+- [Testing](docs/TESTING.md), and [every scenario that is tested](docs/SCENARIOS.md)

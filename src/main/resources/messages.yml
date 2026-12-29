@@ -41,4 +41,6 @@ no-fuel: "<red>Out of fuel. Put fuel in a chest aboard, or click the helm holdin
 sealed: "<red>That is locked."
 reloaded: "<green>Reloaded. <white><count></white> craft types."
 hit-shallow: "<yellow>Too shallow here."
+hit-deep: "<yellow>The water is too deep to drive through."
+loading: "<gray>Waiting for the world to load..."
 hit-track: "<yellow>End of the track."
