@@ -1,0 +1,13 @@
+drive: HOVER
+throttle: LEVER
+min-blocks: 15
+max-blocks: 600
+max-speed: 20
+reverse-speed: 6
+acceleration: 6
+braking: 10
+drag: 5
+turn-rate: 90
+vertical-speed: 6
+fuel:
+  per-second: 4.0

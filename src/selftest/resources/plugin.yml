@@ -1,0 +1,5 @@
+name: MovableSelfTest
+version: '1'
+main: dev.pixelfire.movable.selftest.SelfTestPlugin
+api-version: '26.3'
+depend: [Movable]

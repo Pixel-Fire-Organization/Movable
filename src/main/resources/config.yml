@@ -1,0 +1,93 @@
+# Movable. Vehicle types are in the types folder, wording is in messages.yml.
+
+limits:
+  active-per-player: 1
+  active-total: 40
+  # Blocks of one craft that can be seen from outside. Each is one entity while the craft is active.
+  visible-blocks: 2000
+  # Chests, signs, banners and the like aboard one craft. These are captured in a single tick.
+  block-entities: 150
+  riders: 24
+
+performance:
+  # Time per tick for finding, lifting and placing blocks, shared by all crafts.
+  budget-ms: 2.0
+  # Above this average tick time crafts send movement half as often.
+  shed-above-mspt: 45.0
+  # How far away crafts are drawn. 1.0 is about 64 blocks, before the server's own tracking range.
+  view-range: 2.0
+
+docking:
+  # Seconds without a pilot before a standing craft docks itself.
+  idle-seconds: 5
+  # Seconds an unpiloted craft waits for a clear spot before it is stowed.
+  stow-after-seconds: 60
+  # How far from where it stands a craft may be moved to find a clear spot.
+  search-radius: 3
+
+recovery:
+  # How long block data is kept after docking, in case the server crashes before the world is saved.
+  # Keep this above the server's autosave interval.
+  keep-minutes: 15
+
+protection:
+  # Ask protection plugins before taking or placing blocks.
+  probe: true
+
+cargo:
+  # Who can open chests while the craft moves: everyone, riders, or owner (and trusted players).
+  access: riders
+
+fuel:
+  # What crafts burn, from chests aboard or from the hand of whoever clicks the helm.
+  items: [coal, charcoal, coal_block, blaze_rod, dried_kelp_block]
+
+detection:
+  # Blocks that are never part of a craft. Tags start with #. Air and liquids are always left out.
+  not-craft:
+    - "#minecraft:dirt"
+    - "#minecraft:base_stone_overworld"
+    - "#minecraft:base_stone_nether"
+    - "#minecraft:sand"
+    - "#minecraft:leaves"
+    - "#minecraft:ice"
+    - "#minecraft:rails"
+    - "#minecraft:flowers"
+    - "#minecraft:saplings"
+    - "#minecraft:coal_ores"
+    - "#minecraft:iron_ores"
+    - "#minecraft:copper_ores"
+    - "#minecraft:gold_ores"
+    - "#minecraft:redstone_ores"
+    - "#minecraft:lapis_ores"
+    - "#minecraft:diamond_ores"
+    - "#minecraft:emerald_ores"
+    - grass_block
+    - dirt_path
+    - farmland
+    - gravel
+    - clay
+    - snow
+    - snow_block
+    - short_grass
+    - tall_grass
+    - fern
+    - large_fern
+    - dead_bush
+    - vine
+    - sugar_cane
+    - cactus
+    - bamboo
+    - lily_pad
+    - seagrass
+    - tall_seagrass
+    - kelp
+    - kelp_plant
+    - sandstone
+    - red_sandstone
+    - end_stone
+    - bedrock
+    - obsidian
+    - magma_block
+    - fire
+    - soul_fire

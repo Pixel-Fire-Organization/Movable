@@ -1,0 +1,12 @@
+drive: RAIL
+throttle: LEVER
+min-blocks: 10
+max-blocks: 1500
+max-speed: 24
+reverse-speed: 8
+acceleration: 3
+braking: 6
+drag: 1.5
+turn-rate: 0
+fuel:
+  per-second: 2.0

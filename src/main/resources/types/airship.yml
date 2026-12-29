@@ -1,0 +1,15 @@
+drive: HOVER
+throttle: LEVER
+min-blocks: 40
+max-blocks: 5000
+max-speed: 9
+reverse-speed: 3
+acceleration: 2
+braking: 4
+drag: 2
+turn-rate: 30
+vertical-speed: 3
+required-blocks:
+  "#minecraft:wool": 20
+fuel:
+  per-second: 3.0

@@ -1,0 +1,13 @@
+drive: LAND
+throttle: HOLD
+min-blocks: 6
+max-blocks: 300
+max-speed: 18
+reverse-speed: 6
+acceleration: 7
+braking: 18
+drag: 5
+turn-rate: 100
+climb: 1
+fuel:
+  per-second: 1.0

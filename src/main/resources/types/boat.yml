@@ -1,0 +1,12 @@
+drive: WATER
+throttle: HOLD
+min-blocks: 6
+max-blocks: 500
+max-speed: 14
+reverse-speed: 4
+acceleration: 5
+braking: 6
+drag: 3
+turn-rate: 70
+fuel:
+  per-second: 0

@@ -1,0 +1,13 @@
+drive: SUBMARINE
+throttle: LEVER
+min-blocks: 20
+max-blocks: 2500
+max-speed: 9
+reverse-speed: 3
+acceleration: 2
+braking: 4
+drag: 2
+turn-rate: 35
+vertical-speed: 3
+fuel:
+  per-second: 2.0

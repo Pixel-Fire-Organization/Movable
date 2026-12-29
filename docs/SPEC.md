@@ -142,7 +142,9 @@ A flood fill from the helm through faces and edges. It never enters blocks in `d
 **Ground guard.** For every drive except the two water ones the fill is done from the helm's level
 downwards, one level at a time:
 - if taking a level pushes the craft past `max-blocks`, that level is ground and the fill stops above it;
-- for `LAND` and `RAIL`, a level that sticks out more than two blocks past the body above it is ground.
+- a level whose edge is mostly against solid blocks is ground: that is how a road or runway set into the
+  landscape looks. A flat body has open air around it. A paved slab laid on top of the ground does too, so
+  a craft standing on a small one picks it up unless there is a gap; `/movable inspect` shows this.
 
 A craft that does not fit even without going below the helm is refused with its size.
 

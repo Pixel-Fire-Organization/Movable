@@ -1,0 +1,22 @@
+name: Movable
+version: '${version}'
+main: dev.pixelfire.movable.MovablePlugin
+api-version: '26.3'
+description: Turn block builds into cars, boats, planes, trains and more.
+authors: [Pixel Fire]
+permissions:
+  movable.use:
+    description: Use the /movable command.
+    default: true
+  movable.pilot:
+    description: Launch and pilot crafts.
+    default: true
+  movable.type.*:
+    description: Launch crafts of every type.
+    default: true
+  movable.bypass.owner:
+    description: Pilot, dock and change crafts owned by others.
+    default: op
+  movable.admin:
+    description: See statistics and reload the configuration.
+    default: op

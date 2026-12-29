@@ -1,0 +1,12 @@
+drive: WATER
+throttle: LEVER
+min-blocks: 100
+max-blocks: 6000
+max-speed: 10
+reverse-speed: 3
+acceleration: 1.5
+braking: 2
+drag: 1
+turn-rate: 20
+fuel:
+  per-second: 4.0

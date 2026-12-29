@@ -1,0 +1,15 @@
+drive: PLANE
+throttle: LEVER
+min-blocks: 15
+max-blocks: 1500
+max-speed: 32
+reverse-speed: 2
+acceleration: 6
+braking: 10
+drag: 3
+turn-rate: 45
+climb: 1
+takeoff-speed: 14
+max-pitch: 35
+fuel:
+  per-second: 5.0
