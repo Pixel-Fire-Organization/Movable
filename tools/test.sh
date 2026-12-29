@@ -19,11 +19,22 @@ bot=$root/tools/testbot
 run=$root/run/$suite-$paper
 port=${PORT:-25600}
 
+checksum() {
+    sha256sum "$1" | cut -d ' ' -f 1
+}
+
+# Downloads a file unless it is already here, and stops everything if it is not what was published.
 fetch() {
     local url=$1 sum=$2 file=$3
-    if ! echo "$sum  $file" | sha256sum --check --status 2>/dev/null; then
-        curl --fail --silent --show-error --location --retry 5 --output "$file" "$url"
-        echo "$sum  $file" | sha256sum --check --quiet
+    if [ -f "$file" ] && [ "$(checksum "$file")" = "$sum" ]; then
+        return
+    fi
+    echo "Downloading ${url##*/}"
+    curl --fail --silent --show-error --location --retry 5 --output "$file" "$url"
+    if [ "$(checksum "$file")" != "$sum" ]; then
+        echo "FAILED  ${url##*/} does not match its published checksum"
+        rm "$file"
+        exit 1
     fi
 }
 
