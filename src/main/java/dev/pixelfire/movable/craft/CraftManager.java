@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Input;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -74,6 +75,7 @@ public final class CraftManager {
     private final Map<Job, Lock> locks = new IdentityHashMap<>();
     private final Map<UUID, Integer> launching = new HashMap<>();
     private final WorkQueue work;
+    private final Bystanders bystanders = new Bystanders();
     private Settings settings;
     private CraftTypes types;
     private Messages messages;
@@ -97,6 +99,7 @@ public final class CraftManager {
         this.messages = messages;
         this.table = new BlockTable(settings.notCraft());
         this.hud = new Hud();
+        this.bystanders.configure(settings);
     }
 
     /** Does slow one-time work while nobody is playing yet. */
@@ -195,6 +198,7 @@ public final class CraftManager {
         craft.record.state = State.DOCKED;
         craft.record.sites.removeIf(s -> s != site && s.equals(site));
         release(craft);
+        Bystanders.free(craft);
         store.save(craft.record);
     }
 
@@ -387,6 +391,18 @@ public final class CraftManager {
         }
     }
 
+    /** Whoever let go of the controls last still answers for where the craft rolls. */
+    private Player lastDriver(Craft craft) {
+        return craft.lastPilot == null ? null : plugin.getServer().getPlayer(craft.lastPilot);
+    }
+
+    /** What to say about a player who has just died, if a craft did it, or null. */
+    public Component deathMessage(Player player) {
+        Bystanders.RunOver last = bystanders.runOver(player, tick);
+        return last == null ? null
+            : messages.get("run-over", "player", player.getName(), "driver", last.driver(), "name", last.craft());
+    }
+
     private Player prober(Craft craft) {
         Player pilot = craft.lastPilot == null ? null : plugin.getServer().getPlayer(craft.lastPilot);
         return pilot != null ? pilot : plugin.getServer().getPlayer(craft.record.owner);
@@ -509,6 +525,7 @@ public final class CraftManager {
         }
         rider.seat.removePassenger(rider.entity);
         rider.seat.remove();
+        bystanders.gotOff(rider.entity, tick);
     }
 
     /** Takes someone off and stands them where they were, or on top if that is blocked. */
@@ -570,6 +587,7 @@ public final class CraftManager {
             craft.motion.lever = 0;
             craft.idleTicks = 0;
         }
+        bystanders.gotOff(entity, tick);
         plugin.getServer().getScheduler().runTask(plugin, seat::remove);
         return true;
     }
@@ -615,6 +633,7 @@ public final class CraftManager {
         work.run(settings.budgetNanos());
         if (tick % LOAD_CHECK_TICKS == 0) {
             double mspt = plugin.getServer().getAverageTickTime();
+            bystanders.forgetOld(tick);
             shedding = mspt > settings.shedAboveMspt() * (shedding ? 0.85 : 1);
         }
         if (!crafts.isEmpty()) {
@@ -647,6 +666,7 @@ public final class CraftManager {
         double x = m.x;
         double y = m.y;
         double z = m.z;
+        float heading = m.heading;
         craft.surroundings.look(craft, crafts.values());
         craft.driver.tick(m, controls, powered);
         lookAhead(craft);
@@ -663,6 +683,8 @@ public final class CraftManager {
                 moveTicket(craft);
             }
         }
+        bystanders.shove(craft, x, y, z, heading, pilot != null ? pilot : lastDriver(craft),
+            entity -> carrying(entity) != null, tick);
         for (Rider rider : craft.riders) {
             if (rider.sneakHeld && rider.entity instanceof Player player && !player.getCurrentInput().isSneak()) {
                 rider.sneakHeld = false;

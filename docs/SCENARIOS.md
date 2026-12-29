@@ -49,6 +49,18 @@ Every scenario runs on a real Paper server. How to run them is in [TESTING.md](T
 | /movable reload under way | Keeps driving |
 | world unloaded under way | Docks first, and is there when the world is loaded again |
 
+**Mobs in the way**
+
+| Scenario | Checks |
+|---|---|
+| a cow in front of a car setting off | Shoved aside, not hurt |
+| a cow in front of a fast car | Hurt once and thrown aside, the car is not slowed |
+| a cow in front of a plane at full speed | Not missed between two ticks, does not survive |
+| a cow under a landing helicopter | Moved out from under it unhurt |
+| a cow beside a craft turning on the spot | The end that swings hits it, the middle does not |
+| a cow where a craft docks | Moved out of the blocks, not buried |
+| another plugin protects the cow | Neither hurt nor moved |
+
 **Chunks**
 
 Flying into chunks that are not loaded, flying and driving into chunks that do not exist yet, each on a quiet
@@ -68,7 +80,9 @@ restart each exists once, whole, with its chest.
 |---|---|
 | one player from sign to quitting | Writes the sign, launches from the helm, drives, brakes, opens the chest and a gate on the move, is warned before jumping off, leaves, launches again, quits. The camera is never taken over; traffic stays under its limits |
 | a passenger who is not trusted | Comes along when standing on the car; cannot open the barrel or take the wheel until trusted; then can drive |
-| jumping off at speed | One sneak warns, two get off, the car goes on |
+| jumping off at speed | One sneak warns, two get off, the car goes on and does not run them over |
+| standing in the road | Thrown aside, loses three hearts; with little health it kills, and says who was driving |
+| standing in the road where players cannot be hurt | With PvP off they are moved but not hurt |
 | dying at the controls | The car stops and docks, the driver respawns |
 | teleporting away from the controls | Works at once, and the car docks |
 | launching a second car | Refused by the limit until the first has docked |
@@ -84,7 +98,6 @@ Launch time, plugin time and server time for crafts of 64, 526 and 4,921 blocks,
 
 ## Known gaps
 
-These do not work yet, so there is no test for them:
+This does not work yet, so there is no test for it:
 
-- Vehicles do not touch players and mobs in their way: they pass through them.
 - A vehicle parked on another one, such as a car on a ferry, does not travel with it. It is left where it stood.

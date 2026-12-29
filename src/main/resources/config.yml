@@ -38,6 +38,15 @@ cargo:
   # Who can open chests while the craft moves: everyone, riders, or owner (and trusted players).
   access: owner
 
+bystanders:
+  # Shove players and mobs out of the way of moving crafts. When off, crafts pass through them.
+  push: true
+  # Speed in blocks per second above which being hit hurts. A sprinting player does 5.6, a car 18.
+  hurt-above: 8.0
+  # Damage for each block per second above that, before armour. Two is one heart. 0 never hurts.
+  # A car at full speed does 6, a plane 14. It counts as an attack by the driver, so PvP rules apply.
+  damage-per-speed: 0.6
+
 fuel:
   # What crafts burn, from chests aboard or from the hand of whoever clicks the helm.
   items: [coal, charcoal, coal_block, blaze_rod, dried_kelp_block]

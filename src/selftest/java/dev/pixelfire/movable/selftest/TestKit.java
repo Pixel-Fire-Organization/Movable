@@ -134,7 +134,13 @@ abstract class TestKit {
         CompletableFuture<Object> result = new CompletableFuture<>();
         sync(() -> {
             CraftType craftType = crafts.types().get(type);
-            crafts.launch(helm, craftType, name, null, result::complete);
+            crafts.launch(helm, craftType, name, null, outcome -> {
+                if (outcome instanceof Craft craft) {
+                    // Or it would dock itself while the test is still looking.
+                    craft.remoteControls(HOLD);
+                }
+                result.complete(outcome);
+            });
             return null;
         });
         return result.get(60, TimeUnit.SECONDS);

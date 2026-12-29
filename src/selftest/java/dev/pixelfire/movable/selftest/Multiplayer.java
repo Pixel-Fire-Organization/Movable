@@ -24,9 +24,11 @@ final class Multiplayer extends Players {
     void run() throws Exception {
         host = joined("Tester");
         guest = joined("Guest");
-        loadAround(X + 60, 40, 130);
+        loadAround(X + 60, 60, 150);
         plugin.scenario("a passenger who is not trusted", () -> passenger(X));
         plugin.scenario("jumping off at speed", () -> jumping(X + 12));
+        plugin.scenario("standing in the road", () -> inTheRoad(X + 112));
+        plugin.scenario("standing in the road where players cannot be hurt", () -> peace(X + 120));
         plugin.scenario("dying at the controls", () -> dying(X + 24));
         plugin.scenario("teleporting away from the controls", () -> teleporting(X + 36));
         plugin.scenario("launching a second car", () -> second(X + 48));
@@ -123,6 +125,7 @@ final class Multiplayer extends Players {
         Block helm = cartWithBarrel(x);
         stand(guest, x + 0.5, 2, 0.5, 0, 0);
         Craft car = launchBy(host, helm);
+        vulnerable(guest, 20);
         bot(host, "input forward");
         ticks(40);
         bot(guest, "input shift");
@@ -137,8 +140,67 @@ final class Multiplayer extends Players {
         ticks(20);
         check(sync(() -> !guest.isInsideVehicle() && !guest.isDead() && Math.abs(guest.getLocation().getZ() - z) < 3), "twice and they are off, and stay behind");
         check(sync(() -> car.motion().z > z + 10), "while the car goes on");
+        check(sync(() -> guest.getHealth()) == 20, "and they were not run over by the car they left");
+        sync(() -> {
+            guest.setInvulnerable(true);
+            return null;
+        });
         stop(host);
         check(docks(car), "and docks later");
+    }
+
+    private void vulnerable(Player player, double health) throws Exception {
+        sync(() -> {
+            player.setInvulnerable(false);
+            player.setHealth(health);
+            player.setFoodLevel(10);
+            return null;
+        });
+    }
+
+    /** Puts Guest in the way and has Tester drive at them. Returns how far they were moved. */
+    private double runOver(int x, double health) throws Exception {
+        Block helm = cartWithBarrel(x);
+        stand(guest, x + 1.2, 0, 40.5, 180, 0);
+        vulnerable(guest, health);
+        Craft car = launchBy(host, helm);
+        double from = sync(() -> guest.getLocation().getX());
+        bot(host, "input forward");
+        check(await(() -> car.motion().z > 50, 10), "the car does not stop for them");
+        ticks(10);
+        double moved = sync(() -> Math.abs(guest.getLocation().getX() - from));
+        stop(host);
+        check(docks(car), "it docks further on");
+        return moved;
+    }
+
+    private void inTheRoad(int x) throws Exception {
+        double moved = runOver(x, 20);
+        double health = sync(() -> guest.getHealth());
+        check(moved > 1, "they are thrown aside, " + tenths(moved) + " blocks");
+        check(health > 12 && health < 16, "and lose three hearts, " + tenths(20 - health));
+        runOver(x + 4, 3);
+        check(plugin.lastDeath.contains("Guest was run over by Tester"), "with too little health it kills them: " + plugin.lastDeath);
+        check(await(() -> !guest.isDead(), 10), "they respawn");
+        sync(() -> {
+            guest.setInvulnerable(true);
+            return null;
+        });
+    }
+
+    private void peace(int x) throws Exception {
+        sync(() -> {
+            world.setPVP(false);
+            return null;
+        });
+        double moved = runOver(x, 20);
+        check(sync(() -> guest.getHealth()) == 20, "with PvP off they are not hurt");
+        check(moved > 1, "but still moved out of the way, " + tenths(moved));
+        sync(() -> {
+            world.setPVP(true);
+            guest.setInvulnerable(true);
+            return null;
+        });
     }
 
     private void stop(Player driver) throws Exception {
