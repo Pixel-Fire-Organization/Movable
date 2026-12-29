@@ -13,6 +13,8 @@ function join (attempt) {
   let bytes = 0
   let sequence = 0
   let playing = false
+  let id
+  let flight
   const me = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
 
   client.on('error', error => {
@@ -21,8 +23,9 @@ function join (attempt) {
   })
   client.on('end', reason => { if (playing) { console.log('BOT left', reason); process.exit(0) } })
   client.on('disconnect', packet => console.log('BOT refused', JSON.stringify(packet)))
-  client.on('login', () => {
+  client.on('login', packet => {
     playing = true
+    id = packet.entityId
     client.write('player_loaded', {})
   })
   client.on('raw', (buffer, meta) => {
@@ -31,6 +34,7 @@ function join (attempt) {
   })
   // Like a real client: confirm, then say where that put us. The server ignores clicks until it knows.
   client.on('position', packet => {
+    clearInterval(flight)
     const flags = packet.flags || {}
     for (const axis of ['x', 'y', 'z', 'yaw', 'pitch']) {
       me[axis] = (flags[axis] ? me[axis] : 0) + packet[axis]
@@ -40,6 +44,26 @@ function join (attempt) {
   })
   client.on('update_health', packet => {
     if (packet.health <= 0) client.write('client_command', { actionId: 'perform_respawn' })
+  })
+  // Being knocked away is up to the client: fly in a small arc and land at the same height. There are no walls.
+  client.on('entity_velocity', packet => {
+    if (packet.entityId !== id) return
+    const v = { ...packet.velocity }
+    const floor = me.y
+    clearInterval(flight)
+    flight = setInterval(() => {
+      me.x += v.x
+      me.z += v.z
+      me.y = Math.max(floor, me.y + v.y)
+      const landed = me.y === floor && v.y <= 0
+      v.x *= landed ? 0.546 : 0.91
+      v.z *= landed ? 0.546 : 0.91
+      v.y = (v.y - 0.08) * 0.98
+      client.write('position', { x: me.x, y: me.y, z: me.z, flags: { onGround: landed, hasHorizontalCollision: false } })
+      // The server takes one position per client tick, and is told when that is over.
+      client.write('tick_end', {})
+      if (landed && Math.hypot(v.x, v.z) < 0.01) clearInterval(flight)
+    }, 50)
   })
   client.on('chunk_batch_finished', () => client.write('chunk_batch_received', { chunksPerTick: 20 }))
   client.on('systemChat', packet => {

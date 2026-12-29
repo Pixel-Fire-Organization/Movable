@@ -250,12 +250,12 @@ final class EdgeCases extends TestKit {
             at(X - 60, 1, 0).setType(Material.AIR, false);
             at(X - 58, 0, 4).setType(Material.AIR, false);
             // Something of someone else's now stands where a wheel was.
-            at(X - 60, 0, 0).setType(Material.DIRT, false);
+            at(X - 60, 0, 0).setType(Material.OBSIDIAN, false);
             return null;
         });
         Craft again = launched(at(X - 59, 2, 2), "car", "Shabby");
         check(again.record().cells.length == CART - 3, "it launches with what is left, " + again.record().cells.length);
-        check(sync(() -> at(X - 60, 0, 0).getType()) == Material.DIRT, "and leaves what is not its own");
+        check(sync(() -> at(X - 60, 0, 0).getType()) == Material.OBSIDIAN, "and leaves what is not its own");
         check(dock(again) == null, "and docks");
     }
 

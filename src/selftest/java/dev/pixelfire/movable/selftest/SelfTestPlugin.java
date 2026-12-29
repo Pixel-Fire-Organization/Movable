@@ -2,14 +2,18 @@ package dev.pixelfire.movable.selftest;
 
 import dev.pixelfire.movable.MovablePlugin;
 import dev.pixelfire.movable.event.CraftDockEvent;
+import dev.pixelfire.movable.event.CraftHitEntityEvent;
 import dev.pixelfire.movable.event.CraftLaunchEvent;
 import dev.pixelfire.movable.event.ProtectionProbeEvent;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.SpawnCategory;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -27,6 +31,10 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
     /** Refuse building, as a protection plugin would. */
     volatile boolean fenced;
     volatile int probes;
+    /** Keep crafts from touching anyone, as another plugin might. */
+    volatile boolean untouchable;
+    /** What was last said about a player's death. */
+    volatile String lastDeath = "";
     volatile CompletableFuture<long[]> report;
 
     @Override
@@ -55,6 +63,17 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
     public void onProbe(ProtectionProbeEvent event) {
         probes++;
         event.setCancelled(fenced);
+    }
+
+    @EventHandler
+    public void onHit(CraftHitEntityEvent event) {
+        event.setCancelled(untouchable);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDeath(PlayerDeathEvent event) {
+        lastDeath = event.deathMessage() == null ? ""
+            : PlainTextComponentSerializer.plainText().serialize(event.deathMessage());
     }
 
     /** The bot answers {@code BOT report} with this command: camera resets seen, bytes received. */
@@ -93,6 +112,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
                     scenario("plane", vehicles::plane);
                     new Traffic(this).run();
                     new EdgeCases(this).run();
+                    new InTheWay(this).run();
                     new Chunks(this).run();
                 }
                 case "crash" -> new Crash(this).crash();

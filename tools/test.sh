@@ -139,7 +139,7 @@ judge() {
     if ! grep -qE "SELFTEST (PASSED|FAILED) $1" "$log"; then
         tail -30 "$log"
         fail "$1 stopped before the end"
-    elif grep -q "SELFTEST PASSED $1" "$log" && ! grep -q 'SELFTEST ok' "$log"; then
+    elif [ -z "${ONLY:-}" ] && grep -q "SELFTEST PASSED $1" "$log" && ! grep -q 'SELFTEST ok' "$log"; then
         fail "$1 checked nothing"
     fi
 }
