@@ -93,7 +93,16 @@ Types are YAML files, so owners can add more without code.
 - Crafts stop at blocks, at parked crafts and at each other. Nothing is damaged or pushed.
 - A craft that finds something inside it, such as a block placed there, can always move out.
 - The world border and the build limits hold crafts too.
-- Players and mobs in the way are passed through (see M2).
+
+**Players and mobs in the way** are shoved along and to the nearer side, by any part of the craft that moves,
+such as the end of a turning ship.
+- Above `bystanders.hurt-above` (8 blocks per second) it hurts, at most once a second. A car at full speed costs
+  three hearts, a plane seven, before armour.
+- It counts as an attack by whoever drives or last drove, so PvP settings and protection plugins decide whether it
+  hurts. With no driver online, players are only shoved.
+- People aboard are never touched, nor is anyone for two seconds after getting off.
+- A craft that docks on someone moves them out of its blocks.
+- `CraftHitEntityEvent` lets other plugins change the damage or stop it altogether.
 
 ### Interactive while moving (M1)
 - **Seats:** right-click any stair block to sit.
@@ -113,7 +122,7 @@ Types are YAML files, so owners can add more without code.
 - Limits: blocks per type, visible blocks per craft, block entities per craft, active crafts per player and per server.
 
 ### Planned
-- **M2:** parked crafts travelling on another one, such as a car on a ferry; coupled train wagons; pushing or hurting entities in the way; item frames and paintings aboard
+- **M2:** parked crafts travelling on another one, such as a car on a ferry; coupled train wagons; item frames and paintings aboard
   (M1 refuses to launch and says why); economy hooks; WorldGuard region flags.
 - **M3:** hull damage, sinking, cannons.
 
@@ -201,7 +210,8 @@ Measured results are in [PERFORMANCE.md](PERFORMANCE.md).
   `BlockBreakEvent` on behalf of the player (subclass `ProtectionProbeEvent`). Any plugin that cancels
   breaking blocks there also stops launching and docking. Plugins that log or reward breaking should
   ignore the subclass. Turn off with `protection.probe: false`.
-- **API events:** `CraftLaunchEvent`, `CraftEnterChunkEvent` and `CraftDockEvent`, all cancellable.
+- **API events:** `CraftLaunchEvent`, `CraftEnterChunkEvent`, `CraftHitEntityEvent` and `CraftDockEvent`, all
+  cancellable.
 
 ## 8. Commands and permissions
 

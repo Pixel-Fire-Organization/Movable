@@ -3,10 +3,12 @@ package dev.pixelfire.movable.interact;
 import dev.pixelfire.movable.craft.Craft;
 import dev.pixelfire.movable.craft.CraftClicks;
 import dev.pixelfire.movable.craft.CraftManager;
+import net.kyori.adventure.text.Component;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDismountEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -37,6 +39,14 @@ public final class AboardListener implements Listener {
     public void onDismount(EntityDismountEvent event) {
         if (!manager.dismounting(event.getDismounted(), event.getEntity(), event.isCancellable())) {
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onDeath(PlayerDeathEvent event) {
+        Component message = manager.deathMessage(event.getEntity());
+        if (message != null && event.deathMessage() != null) {
+            event.deathMessage(message);
         }
     }
 

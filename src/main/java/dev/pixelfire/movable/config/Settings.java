@@ -23,6 +23,9 @@ public record Settings(
     long keepMillis,
     boolean probe,
     CargoAccess cargoAccess,
+    boolean push,
+    double hurtAbove,
+    double damagePerSpeed,
     Set<Material> fuels,
     Set<Material> notCraft) {
 
@@ -45,6 +48,9 @@ public record Settings(
             Math.max(1, c.getLong("recovery.keep-minutes", 15)) * 60_000,
             c.getBoolean("protection.probe", true),
             access(c.getString("cargo.access", "owner"), problem),
+            c.getBoolean("bystanders.push", true),
+            Math.max(0, c.getDouble("bystanders.hurt-above", 8)),
+            Math.max(0, c.getDouble("bystanders.damage-per-speed", 0.6)),
             Materials.parse(c.getStringList("fuel.items"), message -> problem.accept("config.yml: " + message)),
             Materials.parse(notCraft, message -> problem.accept("config.yml: " + message)));
     }
