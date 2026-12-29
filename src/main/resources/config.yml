@@ -36,7 +36,7 @@ protection:
 
 cargo:
   # Who can open chests while the craft moves: everyone, riders, or owner (and trusted players).
-  access: riders
+  access: owner
 
 fuel:
   # What crafts burn, from chests aboard or from the hand of whoever clicks the helm.

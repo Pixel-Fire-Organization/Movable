@@ -168,6 +168,15 @@ final class Dock implements Job {
     }
 
     private void startPlacing() {
+        if (!forced) {
+            // Asking takes time, in which someone may have built here or another craft docked.
+            for (long cell : craft.blocks.cells) {
+                if (!clear(site, cell)) {
+                    giveUp("no-room");
+                    return;
+                }
+            }
+        }
         craft.cargo.closeAll();
         manager.lock(this, craft, site);
         // Should the server stop half way, this tells recovery where to look and where to finish.

@@ -292,6 +292,17 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
             return null;
         });
         ticks(5);
+        // Two launches of the same blocks at once must not make two cars.
+        CompletableFuture<Object> rival = new CompletableFuture<>();
+        sync(() -> {
+            crafts.launch(at(1, 2, 3), crafts.types().get("truck"), "Rusty", null, rival::complete);
+            return null;
+        });
+        Object mine = launch(at(1, 2, 3), "car", "Rusty");
+        Object other = rival.get(60, TimeUnit.SECONDS);
+        check(mine instanceof Craft ^ other instanceof Craft, "only one of two launches wins");
+        Craft first = (Craft) (mine instanceof Craft ? mine : other);
+        check(dock(first) == null, "and docks");
         Craft car = launched(at(1, 2, 3), "car", "Rusty");
         check(car.record().cells.length == 18 + 4 + 6 + 7, "car is " + car.record().cells.length + " blocks, without the road");
         check(sync(() -> at(0, 2, 0).getType().isAir() && at(1, 1, 3).getType().isAir()), "car left the world");
@@ -529,15 +540,12 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
 
     /** Has the bot look at a block of the craft, given from the helm at launch, and click it. */
     private void botUse(Player player, Craft craft, int dx, int dy, int dz) throws Exception {
-        float[] look = sync(() -> {
-            // The craft has not turned in these tests.
-            Location eye = player.getEyeLocation();
-            double x = craft.motion().x - 1.5 + 1 + dx + 0.5 - eye.getX();
-            double y = craft.motion().y + 2 + dy + 0.4 - eye.getY();
-            double z = craft.motion().z - 3 + 3 + dz + 0.5 - eye.getZ();
-            return new float[] {(float) Math.toDegrees(Math.atan2(-x, z)),
-                (float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z)))};
-        });
+        // Aimed as a player sees it, from the driver's stair. The craft has not turned in these tests.
+        double x = dx + 0.5 - 0.5;
+        double y = dy + 0.4 - (0.5 - 0.6 + 1.62);
+        double z = dz + 0.5 - -0.5;
+        float[] look = {(float) Math.toDegrees(Math.atan2(-x, z)),
+            (float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z)))};
         bot(player, "look " + look[0] + " " + look[1]);
         ticks(3);
         bot(player, "use " + craft.clickBox().getEntityId());
@@ -680,7 +688,18 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         sync(() -> {
             placeCar(0, 0);
             placeCar(20, 0);
+            placeCar(40, 0);
             world.save();
+            return null;
+        });
+        // One docked, and the world was saved with only part of it there.
+        Craft torn = launched(at(41, 2, 3), "car", "Torn");
+        check(dock(torn) == null, "torn car docked");
+        sync(() -> {
+            for (int x = 40; x <= 42; x++) {
+                ((org.bukkit.inventory.BlockInventoryHolder) at(x, 2, 0).getState(false)).getInventory().clear();
+                at(x, 2, 0).setType(Material.AIR, false);
+            }
             return null;
         });
         // One is in the air with the world saved after it left. One left after the save.
@@ -702,8 +721,8 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         loadAround(0, 60, 100);
         ticks(60);
         List<CraftRecord> records = sync(() -> List.copyOf(movable.store().all()));
-        check(records.size() == 2 && records.stream().allMatch(r -> r.state == CraftRecord.State.DOCKED), "both cars are docked again");
-        for (int x : new int[] {0, 20}) {
+        check(records.size() == 3 && records.stream().allMatch(r -> r.state == CraftRecord.State.DOCKED), "all cars are docked again");
+        for (int x : new int[] {0, 20, 40}) {
             sync(() -> {
                 check(at(x, 2, 0).getState(false) instanceof Chest c && has(c, 3, Material.DIAMOND, 5), "diamonds at " + x);
                 check(at(x + 1, 2, 3).getState() instanceof Sign, "helm at " + x);
@@ -712,7 +731,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         }
         long red = sync(() -> {
             long n = 0;
-            for (int x = -20; x < 60; x++) {
+            for (int x = -20; x < 80; x++) {
                 for (int y = 0; y < 6; y++) {
                     for (int z = -20; z < 80; z++) {
                         n += at(x, y, z).getType() == Material.RED_CONCRETE ? 1 : 0;
@@ -721,7 +740,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
             }
             return n;
         });
-        check(red == 48, "no block was doubled or lost: " + red + " of 48");
+        check(red == 72, "no block was doubled or lost: " + red + " of 72");
         check(count(Display.class) == 0, "no drawing left over");
     }
 

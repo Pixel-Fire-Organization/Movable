@@ -5,8 +5,14 @@ public final class VoxelRay {
     private VoxelRay() {
     }
 
-    /** Coordinates are in the hull's own cell space. Returns a cell index, or -1 when nothing is in reach. */
-    public static int cast(Hull hull, double ox, double oy, double oz, double dx, double dy, double dz, double reach) {
+    /**
+     * Coordinates are in the hull's own cell space.
+     *
+     * @param ignore index of a cell to look through, or -1
+     * @return a cell index, or -1 when nothing is in reach
+     */
+    public static int cast(Hull hull, double ox, double oy, double oz, double dx, double dy, double dz, double reach,
+                           int ignore) {
         double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (length < 1.0e-9) {
             return -1;
@@ -29,7 +35,7 @@ public final class VoxelRay {
         double travelled = 0;
         while (travelled <= reach) {
             int hit = hull.indexOf(x, y, z);
-            if (hit >= 0) {
+            if (hit >= 0 && hit != ignore) {
                 return hit;
             }
             if (nextX <= nextY && nextX <= nextZ) {

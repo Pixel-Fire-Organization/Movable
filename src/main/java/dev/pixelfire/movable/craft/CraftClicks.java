@@ -38,7 +38,7 @@ public final class CraftClicks {
             Vector3d seat = craft.toWorld(rider.place);
             eye.set(seat.x, seat.y - Rider.SEAT_HEIGHT + player.getEyeHeight(), seat.z);
         }
-        int cell = craft.lookedAt(eye, REACH);
+        int cell = craft.lookedAt(eye, REACH, rider == null ? -1 : rider.cell);
         if (cell < 0) {
             return;
         }

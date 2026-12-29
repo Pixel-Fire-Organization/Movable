@@ -56,7 +56,9 @@ public final class Recovery {
         }
         for (Site site : record.sites) {
             if (share(blocks, site) >= MATCH) {
-                log.info("Craft " + record.name + " is in the world at " + describe(site));
+                int missing = fillGaps(blocks, site);
+                log.info("Craft " + record.name + " is in the world at " + describe(site)
+                    + (missing == 0 ? "" : ", " + missing + " missing blocks were put back"));
                 record.sites.clear();
                 record.sites.add(site);
                 record.state = State.DOCKED;
@@ -136,6 +138,23 @@ public final class Recovery {
         // The block data stays until the world has had time to be saved.
         record.state = State.DOCKED;
         manager.store().save(record);
+    }
+
+    /**
+     * Puts back what is missing from a craft that is mostly there. The world was saved while it was being
+     * lifted or placed; had a player taken those blocks, there would be no block data to put back.
+     */
+    private static int fillGaps(Blocks blocks, Site site) {
+        World world = Bukkit.getWorld(site.world());
+        int filled = 0;
+        for (int i = 0; i < blocks.cells.length; i++) {
+            Block block = Blocks.at(world, site, blocks.cells[i]);
+            if (block.getType() != blocks.data[i].getMaterial() && Blocks.replaceable(block)) {
+                blocks.place(i, world, site);
+                filled++;
+            }
+        }
+        return filled;
     }
 
     private static double share(Blocks blocks, Site site) {

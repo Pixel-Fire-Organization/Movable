@@ -367,6 +367,14 @@ final class Launch implements Job, Detector.Source {
         craft = new Craft(record, type, world, hull, new Blocks(cells, data),
             new Vector3d(pivotX, pivotY, pivotZ), forward,
             drive.floats() ? hull.drySpaces(water) : new long[0], water, motion, driver, view);
+        for (long cell : cells) {
+            if (manager.lockedByOther(null, world,
+                helm.getX() + Cells.x(cell), helm.getY() + Cells.y(cell), helm.getZ() + Cells.z(cell))) {
+                // Another launch or dock got to these blocks first.
+                craft = null;
+                throw new Refused("busy");
+            }
+        }
         manager.lock(this, craft, origin);
         view.begin(motion);
         step = Step.DRAW;

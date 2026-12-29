@@ -44,7 +44,7 @@ public record Settings(
             Math.clamp(c.getInt("docking.search-radius", 3), 0, 8),
             Math.max(1, c.getLong("recovery.keep-minutes", 15)) * 60_000,
             c.getBoolean("protection.probe", true),
-            access(c.getString("cargo.access", "riders"), problem),
+            access(c.getString("cargo.access", "owner"), problem),
             Materials.parse(c.getStringList("fuel.items"), message -> problem.accept("config.yml: " + message)),
             Materials.parse(notCraft, message -> problem.accept("config.yml: " + message)));
     }

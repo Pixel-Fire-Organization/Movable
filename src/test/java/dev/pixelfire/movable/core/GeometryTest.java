@@ -81,10 +81,11 @@ class GeometryTest {
     @Test
     void rayFindsTheFirstCell() {
         Hull hull = new Hull(box(0, 0, 0, 2, 0, 2));
-        int hit = VoxelRay.cast(hull, 1.5, 5, 1.5, 0, -1, 0, 6);
+        int hit = VoxelRay.cast(hull, 1.5, 5, 1.5, 0, -1, 0, 6, -1);
         assertEquals(hull.indexOf(1, 0, 1), hit);
-        assertEquals(-1, VoxelRay.cast(hull, 1.5, 5, 1.5, 0, -1, 0, 3));
-        assertEquals(-1, VoxelRay.cast(hull, 1.5, 5, 1.5, 0, 1, 0, 50));
-        assertTrue(VoxelRay.cast(hull, -3, 0.5, 0.5, 1, 0, 0.1, 6) >= 0);
+        assertEquals(-1, VoxelRay.cast(hull, 1.5, 5, 1.5, 0, -1, 0, 3, -1));
+        assertEquals(-1, VoxelRay.cast(hull, 1.5, 5, 1.5, 0, 1, 0, 50, -1));
+        assertEquals(hull.indexOf(1, 0, 0), VoxelRay.cast(hull, 0.5, 0.9, 0.5, 1, -0.1, 0, 6, hull.indexOf(0, 0, 0)));
+        assertTrue(VoxelRay.cast(hull, -3, 0.5, 0.5, 1, 0, 0.1, 6, -1) >= 0);
     }
 }

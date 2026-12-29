@@ -151,13 +151,13 @@ public final class Craft {
         return new Vector3d(place).rotateY(Math.toRadians(-baseHeading)).add(pivot);
     }
 
-    /** The block of this craft that someone is looking at, or -1. */
-    int lookedAt(Location eye, double reach) {
+    /** The block of this craft that someone is looking at, or -1. Their own seat does not get in the way. */
+    int lookedAt(Location eye, double reach, int seat) {
         Vector3d from = toCell(toPlace(eye.getX(), eye.getY(), eye.getZ()));
         org.bukkit.util.Vector look = eye.getDirection();
         Vector3d towards = toCell(toPlace(eye.getX() + look.getX(), eye.getY() + look.getY(), eye.getZ() + look.getZ()))
             .sub(from);
-        return VoxelRay.cast(hull, from.x, from.y, from.z, towards.x, towards.y, towards.z, reach);
+        return VoxelRay.cast(hull, from.x, from.y, from.z, towards.x, towards.y, towards.z, reach, seat);
     }
 
     /** Whether something with its feet here would be standing on or in the craft. */
