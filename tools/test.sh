@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs one test suite against real Paper servers, downloading whatever it needs. See docs/TESTING.md.
 # Usage: tools/test.sh <integration|e2e|performance> [paper version]
+# ONLY=<text> runs just the scenarios with that text in their name.
 # Builds the plugin, unless MOVABLE_JAR names one that is already built, such as a release.
 set -euo pipefail
 
@@ -92,11 +93,15 @@ PROPERTIES
         "$root/src/main/resources/config.yml" > "$dir/plugins/Movable/config.yml"
 }
 
+client() {
+    timeout 580 node "$bot/bot.js" "$2" "$1" > "$run/$3-$1.log" 2>&1 &
+}
+
 # Runs a server until its test plugin stops it. The outcome is judged from the log.
 serve() {
     local dir=$run/$1 log=$run/$2.log pid
     (cd "$dir" && exec timeout 600 "$java" -Xms1500m -Xmx1500m -Dcom.mojang.eula.agree=true \
-        -Dmovable.selftest="$2" -jar "$server/paper.jar" nogui > "$log" 2>&1) &
+        -Dmovable.selftest="$2" -Dmovable.selftest.only="${ONLY:-}" -jar "$server/paper.jar" nogui > "$log" 2>&1) &
     pid=$!
     while kill -0 $pid 2>/dev/null; do
         sleep 1
@@ -167,11 +172,20 @@ case $suite in
         ;;
     e2e)
         download_client
-        new_server world "$port"
-        cp "$bot"/plugins/*.jar "$run/world/plugins/"
-        timeout 300 node "$bot/bot.js" "$port" > "$run/client.log" 2>&1 &
-        serve world e2e
+        for world in e2e multiplayer; do
+            new_server $world $((port++))
+            cp "$bot"/plugins/*.jar "$run/$world/plugins/"
+            # Clients do not fall when nothing is under them, which looks like flying.
+            echo allow-flight=true >> "$run/$world/server.properties"
+        done
+        client Tester $((port - 2)) e2e
+        client Tester $((port - 1)) multiplayer
+        client Guest $((port - 1)) multiplayer
+        serve e2e e2e &
+        serve multiplayer multiplayer
+        wait $!
         judge e2e
+        judge multiplayer
         ;;
     performance)
         new_server world "$port"
