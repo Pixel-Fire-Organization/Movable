@@ -3,4 +3,6 @@ build/
 run/
 .idea/
 *.iml
-node_modules
+node_modules/
+tools/testbot/node_modules
+tools/testbot/plugins/

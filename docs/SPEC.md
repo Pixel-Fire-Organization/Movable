@@ -3,7 +3,7 @@
 Movable is a Paper plugin that turns player-built block structures into vehicles: cars, boats,
 submarines, airships, helicopters, planes and trains.
 
-- **Server:** Paper 26.3 (stable line), Java 25. Vanilla clients, no resource pack, no client mod.
+- **Server:** Paper 26.3 (stable line; also tested on the 26.4.1 beta), Java 25. Vanilla clients, no resource pack, no client mod.
 - **Status words used below:** **M1** is in the first release. **M2**/**M3** are planned and not implemented.
 
 ## 1. The idea
@@ -32,8 +32,9 @@ of a block.
 
 ### Why it is cheap
 
-1. **One root entity.** Every visual block is a passenger of a single invisible root, all at the same
-   point, each with its own fixed offset. The client moves passengers itself, so driving straight sends
+1. **One root entity.** Every visual block rides a single invisible root, all at the same point, each with
+   its own fixed offset. They ride in groups of 48 on invisible carriers, because the server's own cost
+   grows with the square of a vehicle's passenger count. The client moves passengers itself, so driving straight sends
    **one** movement packet per viewer whatever the size of the craft.
 2. **Rotation is an entity turn.** Because the offsets are relative to the root, turning a display
    swings it round the craft's pivot. A turn costs one small rotation packet per visible block, and big
@@ -44,7 +45,8 @@ of a block.
    budget, so a large ship takes several ticks to launch instead of freezing the server.
 6. **Chunks are never loaded synchronously.** A craft reaching unloaded terrain asks for it in the
    background and waits.
-7. **Parked costs nothing.** An active craft that is not moving skips physics and sends nothing.
+7. **Standing still is cheap, docked is free.** An active craft that is not moving skips physics and sends
+   nothing. The server still ticks its display entities, so unpiloted crafts dock themselves.
 
 ## 2. Features
 
@@ -89,7 +91,8 @@ Types are YAML files, so owners can add more without code.
 ### Interactive while moving (M1)
 - **Seats:** right-click any stair block to sit.
 - **Ride-along:** anyone standing on the craft at launch is seated where they stand. Mobs aboard come too.
-- **Cargo:** chests, trapped chests and barrels open and work while the craft moves.
+- **Cargo:** chests, trapped chests and barrels open and work while the craft moves. By default only for the
+  owner and trusted players (`cargo.access`), since protection plugins cannot guard a moving chest.
 - **Doors, trapdoors, gates** open and close.
 - **Lamps:** click one to toggle it; click a lever to toggle every lamp aboard.
 - **Horn:** click a bell or note block.
@@ -164,7 +167,8 @@ Saves go to a temporary file which is then renamed, on one background thread.
 
 On start-up, each craft that still has block data is compared with the world at every recent site.
 If its blocks are at any of them (90% match), that copy is the craft. Only if they are at none is the
-craft restored, at its newest site if clear, otherwise `STOWED` for `/movable recall`.
+craft restored, at its newest site if clear, otherwise `STOWED` for `/movable recall`. A craft that is
+mostly there, because the server saved half way through lifting or placing, has its missing blocks put back.
 
 A normal shutdown docks every craft first, and stows any that cannot dock.
 
@@ -176,9 +180,10 @@ lost or doubled, as with any vanilla chest, because players and chunks are saved
 - Nothing is `O(blocks)` per tick while driving straight, apart from terrain checks over the skin and
   the server's own bookkeeping for the display entities.
 - Launching and docking stay within `performance.budget-ms` per tick (default 2 ms), shared by all crafts.
-  Block entities are the one exception: they are captured in a single tick so nothing can be duplicated,
-  which is why their number is capped.
+  Two things take one tick whatever it costs: capturing block entities, so that nothing can be duplicated
+  (their number is capped), and measuring the craft's shape, about 1 ms per thousand blocks.
 - Update interval grows with visible size: every tick up to 250 visible blocks, every 2 up to 800, then every 3.
+- Clients smooth each update over one tick more than the interval.
 - When the server falls behind (average tick above `performance.shed-above-mspt`) the interval doubles.
 
 Measured results are in [PERFORMANCE.md](PERFORMANCE.md).
