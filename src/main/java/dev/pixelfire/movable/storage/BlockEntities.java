@@ -20,6 +20,16 @@ public final class BlockEntities {
     private BlockEntities() {
     }
 
+    /** Loads the server's structure code ahead of its first use. */
+    public static void warmUp() {
+        try {
+            Bukkit.getStructureManager().saveStructure(
+                new ByteArrayOutputStream(), Bukkit.getStructureManager().createStructure());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** One block with all its data, in the server's own structure format, which it upgrades between versions. */
     public static byte[] save(Block block) {
         Structure structure = Bukkit.getStructureManager().createStructure();

@@ -17,6 +17,8 @@ final class Rider {
     final int cell;
     /** Tick until which another sneak means jumping off. */
     int mayJumpUntil;
+    /** The sneak key has been down since the warning. The server asks again every tick while it is. */
+    boolean sneakHeld;
     /** Set while the plugin itself takes the rider off. */
     boolean leaving;
 

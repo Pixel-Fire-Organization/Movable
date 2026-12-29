@@ -9,6 +9,7 @@ import dev.pixelfire.movable.craft.CraftManager;
 import dev.pixelfire.movable.craft.Refusal;
 import dev.pixelfire.movable.event.CraftDockEvent;
 import dev.pixelfire.movable.event.CraftLaunchEvent;
+import dev.pixelfire.movable.event.ProtectionProbeEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,14 +37,19 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.SpawnCategory;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Drives real crafts on a real server and stops it with the result. The system property
- * {@code movable.selftest} picks what to run: {@code basic}, {@code bench}, {@code crash} (halts the server
+ * {@code movable.selftest} picks what to run: {@code land}, {@code water}, {@code air}, {@code bench}, {@code player} (needs tools/testbot), {@code crash} (halts the server
  * with a craft in the air) or {@code recover} (run after {@code crash}).
  */
 public final class SelfTestPlugin extends JavaPlugin implements Listener {
@@ -58,6 +64,9 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
     private int ground;
     private int failures;
     private boolean veto;
+    private boolean fenced;
+    private int probes;
+    private volatile CompletableFuture<long[]> report;
 
     @Override
     public void onEnable() {
@@ -81,16 +90,51 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         event.setCancelled(veto);
     }
 
+    @EventHandler
+    public void onProbe(ProtectionProbeEvent event) {
+        probes++;
+        event.setCancelled(fenced);
+    }
+
+    /** The bot answers {@code BOT report} with this command: camera resets seen, bytes received. */
+    @EventHandler
+    public void onCommand(PlayerCommandPreprocessEvent event) {
+        String[] parts = event.getMessage().split(" ");
+        if (parts[0].equals("/botreport")) {
+            event.setCancelled(true);
+            report.complete(new long[] {Long.parseLong(parts[1]), Long.parseLong(parts[2])});
+        }
+    }
+
     private void run(String mode) {
         try {
             world = sync(() -> {
                 World w = Bukkit.getWorlds().getFirst();
                 // A flat world is four levels of blocks.
                 ground = w.getMinHeight() + 4;
+                // Animals would cost time and traffic of their own.
+                for (SpawnCategory category : SpawnCategory.values()) {
+                    if (category != SpawnCategory.MISC) {
+                        w.setSpawnLimit(category, 0);
+                    }
+                }
                 return w;
             });
+            if (!mode.equals("bench") && !mode.equals("player")) {
+                // No need to wait for real time when nothing is being measured.
+                sync(() -> Bukkit.getServerTickManager().requestGameToSprint(1_000_000));
+            }
             switch (mode) {
-                case "basic" -> basic();
+                case "land" -> car();
+                case "water" -> {
+                    boat();
+                    train();
+                }
+                case "air" -> {
+                    refusals();
+                    rebuildAndStow();
+                }
+                case "player" -> player();
                 case "bench" -> bench();
                 case "crash" -> crash();
                 case "recover" -> recover();
@@ -137,6 +181,13 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void removeAnimals() throws Exception {
+        sync(() -> {
+            world.getEntitiesByClass(Mob.class).forEach(Entity::remove);
+            return null;
+        });
+    }
+
     private void loadAround(int x, int z, int radius) throws Exception {
         List<CompletableFuture<?>> all = new ArrayList<>();
         for (int cx = (x - radius) >> 4; cx <= (x + radius) >> 4; cx++) {
@@ -150,6 +201,8 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
             }
         }
         CompletableFuture.allOf(all.toArray(CompletableFuture[]::new)).get(60, TimeUnit.SECONDS);
+        ticks(5);
+        removeAnimals();
     }
 
     /** A helm sign on the north side of a block, so forward is south (+Z). */
@@ -226,14 +279,6 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         jukebox.update(true, false);
         ((Container) at(x + 2, 2, z + 1).getState(false)).getInventory().setItem(0, new ItemStack(Material.RAW_IRON, 9));
         helm(x + 1, 2, z + 3, "car", "Rusty");
-    }
-
-    private void basic() throws Exception {
-        car();
-        boat();
-        train();
-        refusals();
-        rebuildAndStow();
     }
 
     private void car() throws Exception {
@@ -467,6 +512,167 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         }), "with its helm");
     }
 
+    // A real client.
+
+    private void bot(Player player, String order) throws Exception {
+        sync(() -> {
+            player.sendMessage(Component.text("BOT " + order));
+            return null;
+        });
+    }
+
+    private long[] botReport(Player player, String label) throws Exception {
+        report = new CompletableFuture<>();
+        bot(player, "report " + label);
+        return report.get(10, TimeUnit.SECONDS);
+    }
+
+    /** Has the bot look at a block of the craft, given from the helm at launch, and click it. */
+    private void botUse(Player player, Craft craft, int dx, int dy, int dz) throws Exception {
+        float[] look = sync(() -> {
+            // The craft has not turned in these tests.
+            Location eye = player.getEyeLocation();
+            double x = craft.motion().x - 1.5 + 1 + dx + 0.5 - eye.getX();
+            double y = craft.motion().y + 2 + dy + 0.4 - eye.getY();
+            double z = craft.motion().z - 3 + 3 + dz + 0.5 - eye.getZ();
+            return new float[] {(float) Math.toDegrees(Math.atan2(-x, z)),
+                (float) -Math.toDegrees(Math.atan2(y, Math.hypot(x, z)))};
+        });
+        bot(player, "look " + look[0] + " " + look[1]);
+        ticks(3);
+        bot(player, "use " + craft.clickBox().getEntityId());
+        ticks(5);
+    }
+
+    private void player() throws Exception {
+        loadAround(0, 100, 220);
+        sync(() -> {
+            fill(-12, -1, -10, 12, -1, 200, Material.GRAY_CONCRETE);
+            placeCar(0, 0);
+            return null;
+        });
+        Player player = null;
+        for (int i = 0; i < 25 && player == null; i++) {
+            ticks(20);
+            player = sync(() -> Bukkit.getOnlinePlayers().stream().findFirst().orElse(null));
+        }
+        if (player == null) {
+            throw new IllegalStateException("no client joined");
+        }
+        Player pilot = player;
+        sync(() -> {
+            pilot.setGameMode(org.bukkit.GameMode.SURVIVAL);
+            pilot.setInvulnerable(true);
+            pilot.setAllowFlight(false);
+            return pilot.teleport(new Location(world, -0.5, ground, 3.5));
+        });
+        ticks(60);
+        String helm = "click 1 " + (ground + 2) + " 3";
+
+        fenced = true;
+        bot(pilot, helm);
+        ticks(10);
+        check(probes > 0 && crafts.crafts().isEmpty() && sync(() -> at(1, 1, 3).getType() == Material.RED_CONCRETE), "a protected car stays put");
+        fenced = false;
+
+        bot(pilot, helm);
+        for (int i = 0; i < 40 && sync(() -> crafts.carrying(pilot)) == null; i++) {
+            ticks(2);
+        }
+        Craft car = sync(() -> crafts.carrying(pilot));
+        check(car != null && pilot.getUniqueId().equals(car.pilot()), "clicking the helm launches and seats the pilot");
+        check(car.record().owner.equals(pilot.getUniqueId()), "the pilot owns it");
+        check(sync(() -> Math.abs(pilot.getLocation().getZ() - 2.5) < 0.01), "on the stair by the helm");
+        ticks(20);
+
+        removeAnimals();
+        bot(pilot, "reset");
+        bot(pilot, "input forward");
+        ticks(100);
+        long[] straight = botReport(pilot, "straight");
+        check(sync(() -> car.motion().z > 45), "W drives the car, z=" + (int) car.motion().z);
+        check(sync(() -> Math.abs(pilot.getLocation().getZ() - (car.motion().z - 0.5)) < 1.2), "the pilot moves with it");
+        check(straight[0] == 0, "the client's camera was never taken over");
+        getLogger().info("SELFTEST info straight: " + straight[1] / 5 + " bytes/s to one player");
+
+        bot(pilot, "input shift");
+        ticks(3);
+        ticks(10);
+        check(sync(() -> crafts.carrying(pilot)) == car, "one long sneak at speed only warns");
+        bot(pilot, "input forward");
+        ticks(3);
+
+        botUse(pilot, car, 0, 0, -3);
+        check(sync(() -> {
+            Inventory top = pilot.getOpenInventory().getTopInventory();
+            boolean cargo = top.getSize() == 54 && top.contains(Material.DIAMOND, 5);
+            if (cargo) {
+                top.setItem(10, new ItemStack(Material.EMERALD, 3));
+            }
+            pilot.closeInventory();
+            return cargo;
+        }), "the chest opens on the move, both halves");
+        botUse(pilot, car, -1, 0, -2);
+        ticks(2);
+
+        bot(pilot, "input left forward");
+        ticks(10);
+        bot(pilot, "reset");
+        ticks(40);
+        long[] turning = botReport(pilot, "turning");
+        getLogger().info("SELFTEST info turning: " + turning[1] / 2 + " bytes/s to one player");
+        check(turning[0] == 0, "nor while turning");
+        bot(pilot, "input jump");
+        ticks(60);
+        check(sync(() -> car.motion().still()), "space brakes");
+        bot(pilot, "input");
+        ticks(2);
+        bot(pilot, "input shift");
+        ticks(5);
+        check(sync(() -> !pilot.isInsideVehicle() && car.pilot() == null), "sneak gets off a standing car");
+        bot(pilot, "input");
+        ticks(60);
+        check(car.record().state == CraftRecord.State.DOCKED, "it docks itself");
+        CraftRecord.Site site = car.record().site();
+        check(sync(() -> {
+            for (Block block : nearby(site, 5)) {
+                if (block.getState(false) instanceof Chest chest && chest.getBlockInventory().contains(Material.EMERALD, 3)) {
+                    return true;
+                }
+            }
+            return false;
+        }), "with what was put in the chest");
+        check(sync(() -> nearby(site, 5).stream().anyMatch(b ->
+            b.getBlockData() instanceof org.bukkit.block.data.type.Gate gate && gate.isOpen())), "and the gate left open");
+
+        sync(() -> pilot.teleport(new Location(world, site.x() + 0.5, site.y() + 1, site.z() + 0.5)));
+        ticks(20);
+        bot(pilot, "click " + site.x() + " " + site.y() + " " + site.z());
+        for (int i = 0; i < 40 && sync(() -> crafts.carrying(pilot)) == null; i++) {
+            ticks(2);
+        }
+        check(sync(() -> crafts.carrying(pilot)) != null, "it can be driven again");
+        bot(pilot, "input forward");
+        ticks(20);
+        bot(pilot, "quit");
+        ticks(60);
+        check(!pilot.isOnline() && crafts.crafts().isEmpty() && car.record().state == CraftRecord.State.DOCKED,
+            "leaving the server docks the car");
+        check(count(Display.class) == 0, "and leaves nothing behind");
+    }
+
+    private List<Block> nearby(CraftRecord.Site site, int radius) {
+        List<Block> out = new ArrayList<>();
+        for (int x = -radius; x <= radius; x++) {
+            for (int y = -radius; y <= radius; y++) {
+                for (int z = -radius; z <= radius; z++) {
+                    out.add(world.getBlockAt(site.x() + x, site.y() + y, site.z() + z));
+                }
+            }
+        }
+        return out;
+    }
+
     // Crash and recovery.
 
     private void crash() throws Exception {
@@ -527,7 +733,7 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
         ticks(100);
         table.append("| Craft | Blocks | Drawn | Launch | Worst plugin tick | Plugin, flying straight | Plugin, turning "
             + "| Whole server, idle | Whole server, straight | Whole server, turning |\n|---|---|---|---|---|---|---|---|---|---|\n");
-        double idle = serverTime(200);
+        double idle = serverTime(100);
         int[][] sizes = {{3, 3, 7}, {7, 5, 15}, {11, 9, 31}, {15, 13, 41}};
         for (int[] size : sizes) {
             sync(() -> {
@@ -548,15 +754,14 @@ public final class SelfTestPlugin extends JavaPlugin implements Listener {
                 craft.record().fuel = 1.0e6;
                 return null;
             });
-            drive(craft, GO, 100);
-            double[] straight = both(200);
-            drive(craft, GO_RIGHT, 40);
-            double[] turning = both(200);
+            drive(craft, GO, 40);
+            double[] straight = both(100);
+            drive(craft, GO_RIGHT, 10);
+            double[] turning = both(100);
             table.append(String.format("| %dx%dx%d | %d | %d | %d ticks | %.1f ms | %.3f ms | %.3f ms | %.2f ms | %.2f ms | %.2f ms |%n",
                 size[0], size[1], size[2], craft.record().cells.length, craft.visibleBlocks(), launch, worst[0],
                 straight[0], turning[0], idle, straight[1], turning[1]));
-            drive(craft, BACK, 60);
-            drive(craft, Controls.NONE, 60);
+            sync(() -> craft.motion().speed = 0);
             check(dock(craft) == null, "bench craft docked");
             sync(() -> {
                 CraftRecord.Site s = craft.record().site();

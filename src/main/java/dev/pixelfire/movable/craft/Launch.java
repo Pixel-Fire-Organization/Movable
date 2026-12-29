@@ -47,7 +47,7 @@ import org.joml.Vector3f;
  * thing can be dropped without a trace.
  */
 final class Launch implements Job, Detector.Source {
-    private enum Step { FIND, READ, PROTECTION, PREPARE, DRAW, LIFT, FINISHED }
+    private enum Step { FIND, READ, PROTECTION, MEASURE, PREPARE, DRAW, LIFT, FINISHED }
 
     /** Thrown to stop a launch that has not changed the world yet. */
     private static final class Refused extends RuntimeException {
@@ -81,6 +81,8 @@ final class Launch implements Job, Detector.Source {
     private BlockData[] data;
     private int next;
     private Protection protection;
+    private Hull hull;
+    private int[] visible;
     private Craft craft;
     private Site origin;
 
@@ -178,6 +180,7 @@ final class Launch implements Job, Detector.Source {
                     case FIND -> find(deadline);
                     case READ -> read(deadline);
                     case PROTECTION -> askProtection(deadline);
+                    case MEASURE -> measure(deadline);
                     case PREPARE -> prepare();
                     case DRAW -> draw(deadline);
                     case LIFT -> lift(deadline);
@@ -304,30 +307,34 @@ final class Launch implements Job, Detector.Source {
                 case ALLOWED -> protection = null;
             }
         }
-        step = Step.PREPARE;
+        step = Step.MEASURE;
         return true;
     }
 
-    private boolean prepare() {
-        Hull hull = new Hull(cells);
+    private boolean measure(long deadline) {
+        hull = new Hull(cells);
         BoundingBox box = new BoundingBox(
             helm.getX() + hull.minX, helm.getY() + hull.minY, helm.getZ() + hull.minZ,
             helm.getX() + hull.maxX + 1, helm.getY() + hull.maxY + 1, helm.getZ() + hull.maxZ + 1);
         if (!world.getNearbyEntities(box.clone().expand(0.1), e -> e instanceof Hanging hanging
-            && attachedToCraft(hull, hanging)).isEmpty()) {
+            && attachedToCraft(hanging)).isEmpty()) {
             throw new Refused("hanging");
         }
         BitSet opaque = new BitSet(cells.length);
         for (int i = 0; i < cells.length; i++) {
             opaque.set(i, data[i].getMaterial().isOccluding());
         }
-        int[] visible = hull.visible(opaque);
+        visible = hull.visible(opaque);
         if (visible.length > manager.settings().visibleBlocks()) {
             throw new Refused("too-many-visible", "count", visible.length, "max", manager.settings().visibleBlocks());
         }
+        step = Step.PREPARE;
+        return !Job.outOfTime(deadline);
+    }
 
+    private boolean prepare() {
         Drive drive = type.drive();
-        int water = drive.floats() ? waterLevel(hull) : Integer.MIN_VALUE;
+        int water = drive.floats() ? waterLevel() : Integer.MIN_VALUE;
         if (drive.floats() && water == Integer.MIN_VALUE) {
             throw new Refused("no-water", "type", type.id());
         }
@@ -337,7 +344,7 @@ final class Launch implements Job, Detector.Source {
         RailTrack track = null;
         double clearance = 0;
         if (drive == Drive.RAIL) {
-            track = findTrack(hull, pivotX, pivotZ);
+            track = findTrack(pivotX, pivotZ);
             RailTrack.Point under = track.at(terrain, 0);
             pivotX = under.x() - helm.getX();
             pivotZ = under.z() - helm.getZ();
@@ -366,12 +373,12 @@ final class Launch implements Job, Detector.Source {
         return true;
     }
 
-    private boolean attachedToCraft(Hull hull, Hanging hanging) {
+    private boolean attachedToCraft(Hanging hanging) {
         Block behind = hanging.getLocation().getBlock().getRelative(hanging.getAttachedFace());
         return hull.indexOf(behind.getX() - helm.getX(), behind.getY() - helm.getY(), behind.getZ() - helm.getZ()) >= 0;
     }
 
-    private int waterLevel(Hull hull) {
+    private int waterLevel() {
         int level = Integer.MIN_VALUE;
         for (long cell : cells) {
             int y = Cells.y(cell);
@@ -392,7 +399,7 @@ final class Launch implements Job, Detector.Source {
     }
 
     /** The rail nearest the middle of the craft, at its lowest level or up to two blocks below. */
-    private RailTrack findTrack(Hull hull, double middleX, double middleZ) {
+    private RailTrack findTrack(double middleX, double middleZ) {
         RailTrack best = null;
         double bestDistance = Double.MAX_VALUE;
         for (int y = hull.minY; y >= hull.minY - 2 && best == null; y--) {

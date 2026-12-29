@@ -13,6 +13,7 @@ import dev.pixelfire.movable.core.store.CraftRecord;
 import dev.pixelfire.movable.core.store.CraftRecord.Site;
 import dev.pixelfire.movable.core.store.CraftRecord.State;
 import dev.pixelfire.movable.event.CraftEnterChunkEvent;
+import dev.pixelfire.movable.storage.BlockEntities;
 import dev.pixelfire.movable.storage.CraftStore;
 import dev.pixelfire.movable.world.BlockTable;
 import dev.pixelfire.movable.world.EntityMover;
@@ -92,6 +93,12 @@ public final class CraftManager {
         this.messages = messages;
         this.table = new BlockTable(settings.notCraft());
         this.hud = new Hud();
+    }
+
+    /** Does slow one-time work while nobody is playing yet. */
+    public void warmUp() {
+        CraftView.warmUp(plugin.getServer().getWorlds().getFirst());
+        BlockEntities.warmUp();
     }
 
     // What the jobs need.
@@ -531,9 +538,12 @@ public final class CraftManager {
         } else if (canRefuse && player.isOnline() && !player.isDead() && craft.phase != Craft.Phase.ACTIVE) {
             return false;
         } else if (canRefuse && craft.speed() > SLOW && !player.isDead() && player.isOnline()
-            && tick > rider.mayJumpUntil) {
+            && (rider.sneakHeld || tick > rider.mayJumpUntil)) {
+            if (!rider.sneakHeld) {
+                rider.sneakHeld = true;
+                messages.actionBar(player, "jump-warning");
+            }
             rider.mayJumpUntil = tick + 40;
-            messages.actionBar(player, "jump-warning");
             return false;
         }
         rider.leaving = true;
@@ -634,6 +644,11 @@ public final class CraftManager {
                 m.lever = 0;
             } else {
                 moveTicket(craft);
+            }
+        }
+        for (Rider rider : craft.riders) {
+            if (rider.sneakHeld && rider.entity instanceof Player player && !player.getCurrentInput().isSneak()) {
+                rider.sneakHeld = false;
             }
         }
         if ((tick + craft.tickOffset()) % interval(craft) == 0) {

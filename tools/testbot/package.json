@@ -1,0 +1,8 @@
+{
+  "name": "movable-testbot",
+  "private": true,
+  "description": "A client that does what the self-test plugin tells it to over chat",
+  "dependencies": {
+    "minecraft-protocol": "1.68.0"
+  }
+}

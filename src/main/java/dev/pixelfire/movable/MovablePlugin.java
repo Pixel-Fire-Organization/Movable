@@ -65,7 +65,10 @@ public final class MovablePlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, manager::tick, 1, 1);
         getServer().getScheduler().runTaskTimer(this, this::dropOldPayloads, 1200, 1200);
         // Once worlds are up.
-        getServer().getScheduler().runTask(this, recovery::afterStart);
+        getServer().getScheduler().runTask(this, () -> {
+            manager.warmUp();
+            recovery.afterStart();
+        });
     }
 
     @Override

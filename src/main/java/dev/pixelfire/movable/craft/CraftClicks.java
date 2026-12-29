@@ -31,7 +31,14 @@ public final class CraftClicks {
         if (craft.phase != Craft.Phase.ACTIVE) {
             return;
         }
-        int cell = craft.lookedAt(player.getEyeLocation(), REACH);
+        Location eye = player.getEyeLocation();
+        Rider rider = craft.rider(player);
+        if (rider != null) {
+            // The server moves riders after the craft, so at speed their own position is behind by a block.
+            Vector3d seat = craft.toWorld(rider.place);
+            eye.set(seat.x, seat.y - Rider.SEAT_HEIGHT + player.getEyeHeight(), seat.z);
+        }
+        int cell = craft.lookedAt(eye, REACH);
         if (cell < 0) {
             return;
         }
