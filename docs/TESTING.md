@@ -1,40 +1,35 @@
 # Testing
 
-`./gradlew test` runs the unit tests for geometry, detection, driving, rails and the file format.
+| Suite | Command | Takes | Covers |
+|---|---|---|---|
+| Unit | `./gradlew test` | seconds | Geometry, detection, driving, rails and the file format, without a server |
+| Integration | `tools/test.sh integration` | 1 minute | Crafts on a real server: every kind of vehicle, chests and other block data, docking, refusals, stowing, and recovery after the server is halted |
+| End-to-end | `tools/test.sh e2e` | 1 minute | A real network client: writing the sign, helm, seat, keys, chests, sneaking, quitting, protection, traffic |
+| Performance | `tools/test.sh performance` | 1.5 minutes | Server time and launch time by craft size. Run it with nothing else going on |
 
-## End-to-end tests
+Add a Paper version to use another one: `tools/test.sh e2e 26.4.1`. The default is 26.3.
 
-`tools/e2e.sh` builds the plugin, downloads Paper, and plays through the tests below on real servers, side
-by side, in about two minutes. A second plugin builds crafts, drives them and checks the result.
-
-```
-tools/e2e.sh                     everything, on Paper 26.3
-tools/e2e.sh 26.4.1 land player  some of it, on another version
-```
-
-It needs Java 25 (as `java`, or in `JAVA`), Node, `jq`, `curl`, and 1.5 GB of memory per test. The servers
-are throwaway folders in `run/`, deleted at the start of each run, and are reachable only from the same
-machine. They start with Mojang's EULA accepted, on GitHub too, so only use this if you accept the
+`tools/test.sh` downloads Paper, builds the plugin, and runs throwaway servers in `run/<suite>-<version>`,
+where the logs are too. It needs Java 25 (as `java`, or in `JAVA`), `jq`, `curl`, 3 GB of memory, and Node for
+`e2e`. The servers are reachable only from the same machine, on port 25600 unless `PORT` says otherwise. They
+start with Mojang's EULA accepted, on GitHub too, so only use this if you accept the
 [EULA](https://aka.ms/MinecraftEULA).
 
-| Test | Covers |
-|---|---|
-| `land` | Launch, racing launches, driving, steps, turning, docking turned, chests and other block data, relaunch |
-| `water` | Boats, submarines, dry interiors, trains |
-| `air` | Refusals, fuel, helicopters, planes, killed displays, no room to dock, stowing, recall |
-| `crash` | Halts the server with crafts in three states of being saved, restarts it, checks none is lost or doubled |
-| `player` | A real network client: writing the sign, helm, seat, keys, chests, sneaking, quitting, protection, traffic |
+A suite fails on any failed check, on any error the plugin logs, and if it does not reach its end.
 
-`tools/selftest.sh <paper.jar> bench` measures the numbers in [PERFORMANCE.md](PERFORMANCE.md). Run it alone.
-Logs are in `run/<test>/`.
-
-The client library lags behind Minecraft, so the `player` server also runs ViaVersion and ViaBackwards.
+The client library lags behind Minecraft, so the `e2e` server also runs ViaVersion and ViaBackwards.
 
 ## On GitHub
 
-Every push to `main` or `dev`, and every pull request, runs the unit tests and then each end-to-end test in
-its own job, on the stable Paper version and on the newest one. A failure on the newest one is shown but
-does not stop a release while that version is a beta. Logs of failed tests are attached to the run.
+- **Every push** to `main` or `dev`, and every pull request, builds the plugin and runs the unit tests.
+  Releases wait for that only.
+- **Every night** the other three suites run for `main` and `dev`, on the stable Paper version and on the
+  newest one. To run them for any branch at any time: Actions, Nightly tests, Run workflow.
+
+GitHub reads the schedule from `main`, so changes to `nightly.yml` take effect once they are merged there.
+
+When a nightly run fails, the reason is on its summary page, the logs are attached, and an issue called
+"Nightly tests are failing" is opened or added to. The next night that passes closes it.
 
 ## Not covered by any of this
 
